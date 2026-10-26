@@ -1,0 +1,74 @@
+/* 前台站点基础样式：仅保留最简布局与排版 */
+
+:root {
+  color-scheme: light;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  line-height: 1.6;
+  color: #1f2933;
+  background-color: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+.layout {
+  min-height: 100vh;
+}
+
+.layout__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 32px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.layout__brand {
+  font-size: 18px;
+}
+
+.layout__nav a {
+  color: #2563eb;
+  text-decoration: none;
+}
+
+.layout__main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 40px 32px;
+}
+
+.page h1 {
+  margin-top: 0;
+  font-size: 28px;
+}
+
+.page__description {
+  color: #52606d;
+}
+
+.page__status {
+  margin: 16px 0;
+}
+
+button {
+  padding: 8px 18px;
+  font-size: 14px;
+  color: #ffffff;
+  background: #2563eb;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #1d4ed8;
+}

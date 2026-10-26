@@ -1,0 +1,7 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# 允许执行构建脚本的依赖（pnpm 默认拦截，esbuild 为 vite/tsx 必需）
+allowBuilds:
+  esbuild: true

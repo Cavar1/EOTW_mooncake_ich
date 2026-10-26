@@ -1,0 +1,1249 @@
+# 「月饼映匠心」后端 API 约定（草案：仅含最必要参数，后续再调整）
+openapi: '3.1.2'
+info:
+  title: 月饼映匠心 API
+  version: '0.2.0'
+  description: |
+    广式月饼非遗文化展示系统 API 约定。
+
+    ## 统一响应
+
+    除流式接口外，所有响应统一为 `{ code, message, data }`：
+
+    - `code`：业务状态码，`0` 表示成功，非 0 见"通用错误码"
+    - `message`：提示信息
+    - `data`：业务数据，无数据时为 `null`
+
+    ## 认证
+
+    - 认证方式：请求头 `Authorization: Bearer <token>`（JWT，登录后签发）
+    - **两套独立账号**：前台用户与管理员分别存放在 `cake_user`、`cake_admin`，各有独立的登录接口与令牌，令牌互不通用——用户令牌不能访问 `/admin` 接口，管理员令牌也不能访问前台需登录接口
+    - 各接口的安全要求以操作级 `security` 为准：`[]` 无需令牌；`[{ bearerAuth }]` 需令牌；`[{ bearerAuth }, {}]` 令牌可选；未标注的操作沿用全局默认
+    - 前台：无需令牌的接口对游客开放；需令牌的接口要求有效的**用户**令牌
+    - 管理端：`/admin` 前缀下的接口一律要求有效的**管理员**令牌
+
+    ## 前台与管理端分离
+
+    - 面向用户端的接口直接挂在根路径：`/docs`、`/conversations`、`/checkins`
+    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/conversations`、`/admin/checkins`、`/admin/admins`
+    - 两类接口相互独立，不共用路径、不共用账号；同一资源的两种读法（读自己 / 读全部）分别存在于两侧
+
+    ## 分页
+
+    - 请求：query 参数 `page`（默认 1）、`pageSize`（默认 20）
+    - 响应：`data` 为 `{ list, total, page, pageSize }`
+
+    ## 流式响应
+
+    对话相关接口使用 SSE（`text/event-stream`），每帧格式 `data: <json>\n\n`，事件类型：
+
+    - `chunk`：内容增量，`{ "type": "chunk", "delta": "..." }`
+    - `done`：结束，`{ "type": "done", "conversation_id": 1, "message_id": 2 }`
+    - `error`：出错，`{ "type": "error", "code": 500, "message": "..." }`
+
+    ## 通用错误码
+
+    成功时 HTTP 状态码为 200；失败时 HTTP 状态码与业务 code 一致，响应体仍为统一信封。
+
+    | code | 含义 |
+    | ---- | ---- |
+    | 400  | 参数错误 |
+    | 401  | 未登录或令牌无效 |
+    | 403  | 越权访问他人数据 |
+    | 404  | 资源不存在 |
+    | 409  | 冲突（如重名、当日已打卡） |
+servers:
+  - url: http://localhost:3000/api
+    description: 本地开发
+tags:
+  - name: 系统
+    description: 前台用户认证
+  - name: 文档
+    description: 前台文档浏览
+  - name: 对话
+    description: 前台问答
+  - name: 打卡
+    description: 前台打卡
+  - name: 管理端
+    description: 管理面板专用接口，统一 /admin 前缀
+
+# 全局默认：令牌可选（带有效令牌按对应身份放行，不带令牌按游客处理）。
+# 认证类接口在操作级显式覆盖：注册/登录无需令牌，下线必须令牌，状态检查令牌可选。
+# /admin 前缀下的接口要求管理员令牌，见各操作级 security。
+security:
+  - bearerAuth: []
+  - {}
+
+paths:
+  # ==================== 系统：认证 ====================
+  /auth/register:
+    post:
+      tags: [系统]
+      summary: 注册
+      description: 注册成功后即成为普通用户；不自动登录，需再调用登录。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password]
+              properties:
+                name:
+                  type: string
+                  description: 用户名（唯一）
+                password:
+                  type: string
+      responses:
+        '200':
+          description: 注册成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserSelf'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /auth/login:
+    post:
+      tags: [系统]
+      summary: 登录
+      description: 凭用户名密码换取令牌。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password]
+              properties:
+                name:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: 登录成功，返回令牌与当前用户信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          token:
+                            type: string
+                          user:
+                            $ref: '#/components/schemas/UserSelf'
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /auth/logout:
+    post:
+      tags: [系统]
+      summary: 下线
+      description: 下线并使该用户令牌在服务端失效，之后携带该令牌的请求视为未登录。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 下线成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /auth/status:
+    get:
+      tags: [系统]
+      summary: 检查登录状态
+      description: 携带有效令牌时返回 `logged_in=true` 与用户信息，否则 `logged_in=false`。
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        '200':
+          description: 当前登录状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          logged_in:
+                            type: boolean
+                          user:
+                            oneOf:
+                              - $ref: '#/components/schemas/UserSelf'
+                              - type: 'null'
+
+  # ==================== 文档（前台） ====================
+  /docs:
+    get:
+      tags: [文档]
+      summary: 分页读文档
+      description: 返回有限属性（id、doc_title、create_time）；正文走 `/docs/{id}/body`。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 文档分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocPage'
+
+  /docs/{id}:
+    get:
+      tags: [文档]
+      summary: 读一个文档
+      description: 返回有限属性（id、doc_title、create_time）；正文走 `/docs/{id}/body`。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 文档信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocSummary'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /docs/{id}/body:
+    get:
+      tags: [文档]
+      summary: 读一个文档正文
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 文档正文
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocBody'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  # ==================== 对话（前台） ====================
+  /conversations:
+    post:
+      tags: [对话]
+      summary: 发起新对话流
+      description: 以 `content` 作为首条消息发起新对话，回答以 SSE 流式返回；对话标题自动截取首条消息。`done` 事件附 `conversation_id` 与 `message_id`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  description: 首条提问内容
+      responses:
+        '200':
+          description: SSE 流式回答
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: chunk / done / error 事件流，格式见文档头部"流式响应"
+        '401':
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [对话]
+      summary: 分页读自己的对话
+      description: 仅返回当前令牌用户自己的对话。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 对话分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ConversationPage'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /conversations/{id}:
+    get:
+      tags: [对话]
+      summary: 读一个自己的对话内容（支持流式）
+      description: 仅能读自己的对话，消息按时间升序返回；`stream=true` 时改以 SSE 流式返回（用于续接收进行中的回答）。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+        - name: stream
+          in: query
+          required: false
+          description: 为 true 时以 SSE 流式返回
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: 对话内容（JSON 或 SSE）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ConversationDetail'
+            text/event-stream:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /conversations/{id}/messages:
+    post:
+      tags: [对话]
+      summary: 继续已有对话流
+      description: 在**自己的**已有对话中追加提问，回答以 SSE 流式返回。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+      responses:
+        '200':
+          description: SSE 流式回答
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  # ==================== 打卡（前台） ====================
+  /checkins:
+    post:
+      tags: [打卡]
+      summary: 打卡一次
+      description: 为当前令牌用户打卡一次；同一用户每天限一次，重复打卡返回 409。无需请求体。
+      responses:
+        '200':
+          description: 打卡成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckinRecord'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [打卡]
+      summary: 分页读自己的打卡记录
+      description: 仅返回当前令牌用户自己的打卡记录。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 打卡记录分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckinPage'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /checkins/{id}:
+    get:
+      tags: [打卡]
+      summary: 读一个自己的打卡记录
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 打卡记录
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckinRecord'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  # ==================== 管理端 ====================
+  /admin/auth/login:
+    post:
+      tags: [管理端]
+      summary: 管理员登录
+      description: 凭管理员用户名密码换取管理员令牌；与前台用户令牌互不通用。
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password]
+              properties:
+                name:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: 登录成功，返回管理员令牌与信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          token:
+                            type: string
+                          admin:
+                            $ref: '#/components/schemas/AdminSelf'
+        '400':
+          $ref: '#/components/responses/Error'
+
+  /admin/auth/logout:
+    post:
+      tags: [管理端]
+      summary: 管理员下线
+      description: 下线并使该管理员令牌在服务端失效。
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: 下线成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /admin/auth/status:
+    get:
+      tags: [管理端]
+      summary: 检查管理员登录状态
+      description: 携带有效管理员令牌时返回 `logged_in=true` 与管理员信息，否则 `logged_in=false`。
+      security:
+        - bearerAuth: []
+        - {}
+      responses:
+        '200':
+          description: 当前登录状态
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          logged_in:
+                            type: boolean
+                          admin:
+                            oneOf:
+                              - $ref: '#/components/schemas/AdminSelf'
+                              - type: 'null'
+
+  /admin/docs:
+    get:
+      tags: [管理端]
+      summary: 分页读文档（管理端）
+      description: 返回更多属性（含 creator_id、updater_id、update_time）。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 文档分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminDocPage'
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [管理端]
+      summary: 新增文档
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [doc_title, doc_body]
+              properties:
+                doc_title:
+                  type: string
+                doc_body:
+                  type: string
+      responses:
+        '200':
+          description: 新增成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocAdmin'
+
+  /admin/docs/{id}:
+    get:
+      tags: [管理端]
+      summary: 读一个文档（管理端）
+      description: 返回更多属性；正文随响应一并返回。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 文档信息（含正文）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocAdminDetail'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [管理端]
+      summary: 修改文档
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                doc_title:
+                  type: string
+                doc_body:
+                  type: string
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocAdmin'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [管理端]
+      summary: 删除文档
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功（含正文）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/conversations:
+    get:
+      tags: [管理端]
+      summary: 分页读对话（管理端）
+      description: 可读全部用户的对话，返回更多属性（含 user_id）；可用 `user_id` 过滤。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: user_id
+          in: query
+          required: false
+          description: 按用户过滤
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 对话分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminConversationPage'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /admin/conversations/{id}:
+    get:
+      tags: [管理端]
+      summary: 读一个对话内容（管理端）
+      description: 可读任意用户的对话，返回更多属性（含 user_id）。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 对话内容
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ConversationDetailAdmin'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [管理端]
+      summary: 修改对话
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ConversationAdmin'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [管理端]
+      summary: 删除对话
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功（含对话下全部消息）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/checkins:
+    get:
+      tags: [管理端]
+      summary: 分页读打卡记录（管理端）
+      description: 可读全部用户的打卡记录，返回更多属性（含 user_id）；可用 `user_id` 过滤。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: user_id
+          in: query
+          required: false
+          description: 按用户过滤
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 打卡记录分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminCheckinPage'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /admin/checkins/{id}:
+    get:
+      tags: [管理端]
+      summary: 读一个打卡记录（管理端）
+      description: 可读任意用户的打卡记录，返回更多属性（含 user_id）。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 打卡记录
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckinAdmin'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [管理端]
+      summary: 修改打卡记录
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                checkin_date:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckinAdmin'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [管理端]
+      summary: 删除打卡记录
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/admins:
+    get:
+      tags: [管理端]
+      summary: 分页读管理员
+      description: 分页返回全部管理员；密码永不返回。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 管理员分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminPage'
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [管理端]
+      summary: 新增管理员
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password]
+              properties:
+                name:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: 新增成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminDetail'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /admin/admins/{id}:
+    get:
+      tags: [管理端]
+      summary: 读一个管理员
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 管理员信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminDetail'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [管理端]
+      summary: 修改管理员
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminDetail'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [管理端]
+      summary: 删除管理员
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          $ref: '#/components/responses/Error'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    IdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 1
+        minimum: 1
+    PageSizeParam:
+      name: pageSize
+      in: query
+      required: false
+      schema:
+        type: integer
+        default: 20
+        minimum: 1
+        maximum: 100
+
+  responses:
+    Error:
+      description: 错误响应（HTTP 状态码与业务 code 一致）
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiResponse'
+
+  schemas:
+    ApiResponse:
+      type: object
+      required: [code, message, data]
+      properties:
+        code:
+          type: integer
+          description: 业务状态码，0 表示成功
+        message:
+          type: string
+        data:
+          type: 'null'
+          description: 业务数据，无数据时为 null
+
+    # ---------- 系统 ----------
+    UserSelf:
+      type: object
+      description: 当前前台用户信息（登录/注册/状态接口返回）
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+    AdminSelf:
+      type: object
+      description: 当前管理员信息（管理端登录/状态接口返回）
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+    AdminDetail:
+      type: object
+      description: 管理员信息（管理端，密码永不返回）
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        create_time:
+          type: string
+          format: date-time
+    AdminPage:
+      type: object
+      description: 管理员分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminDetail'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+
+    # ---------- 文档 ----------
+    DocSummary:
+      type: object
+      description: 文档有限属性（前台可见）
+      properties:
+        id:
+          type: integer
+        doc_title:
+          type: string
+        create_time:
+          type: string
+          format: date-time
+    DocAdmin:
+      description: 文档更多属性（管理端）
+      allOf:
+        - $ref: '#/components/schemas/DocSummary'
+        - type: object
+          properties:
+            creator_id:
+              type: integer
+            updater_id:
+              type: integer
+            update_time:
+              type: string
+              format: date-time
+    DocAdminDetail:
+      description: 管理端读单个文档，随响应一并返回正文
+      allOf:
+        - $ref: '#/components/schemas/DocAdmin'
+        - type: object
+          properties:
+            doc_body:
+              type: string
+    DocBody:
+      type: object
+      description: 文档正文（前台）
+      properties:
+        doc_id:
+          type: integer
+        doc_body:
+          type: string
+        update_time:
+          type: string
+          format: date-time
+    DocPage:
+      type: object
+      description: 前台文档分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocSummary'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    AdminDocPage:
+      type: object
+      description: 管理端文档分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocAdmin'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+
+    # ---------- 对话 ----------
+    ConversationSummary:
+      type: object
+      description: 对话有限属性（前台，仅自己）
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        create_time:
+          type: string
+          format: date-time
+        update_time:
+          type: string
+          format: date-time
+    ConversationAdmin:
+      description: 对话更多属性（管理端，含 user_id）
+      allOf:
+        - $ref: '#/components/schemas/ConversationSummary'
+        - type: object
+          properties:
+            user_id:
+              type: integer
+    Message:
+      type: object
+      description: 对话消息
+      properties:
+        id:
+          type: integer
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        create_time:
+          type: string
+          format: date-time
+    ConversationDetail:
+      description: 对话内容（前台，仅自己）
+      allOf:
+        - $ref: '#/components/schemas/ConversationSummary'
+        - type: object
+          properties:
+            messages:
+              type: array
+              items:
+                $ref: '#/components/schemas/Message'
+    ConversationDetailAdmin:
+      description: 对话内容（管理端，含更多属性）
+      allOf:
+        - $ref: '#/components/schemas/ConversationAdmin'
+        - type: object
+          properties:
+            messages:
+              type: array
+              items:
+                $ref: '#/components/schemas/Message'
+    ConversationPage:
+      type: object
+      description: 前台对话分页（仅自己）
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationSummary'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    AdminConversationPage:
+      type: object
+      description: 管理端对话分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationAdmin'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+
+    # ---------- 打卡 ----------
+    CheckinRecord:
+      type: object
+      description: 打卡记录有限属性（前台，仅自己）
+      properties:
+        id:
+          type: integer
+        checkin_date:
+          type: string
+          format: date
+          description: 打卡日期（每天限一次）
+        create_time:
+          type: string
+          format: date-time
+    CheckinAdmin:
+      description: 打卡记录更多属性（管理端，含 user_id）
+      allOf:
+        - $ref: '#/components/schemas/CheckinRecord'
+        - type: object
+          properties:
+            user_id:
+              type: integer
+    CheckinPage:
+      type: object
+      description: 前台打卡记录分页（仅自己）
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckinRecord'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    AdminCheckinPage:
+      type: object
+      description: 管理端打卡记录分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckinAdmin'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer

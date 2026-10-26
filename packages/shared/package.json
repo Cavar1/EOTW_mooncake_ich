@@ -1,0 +1,19 @@
+{
+  "name": "@mooncake/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "前后端共享的类型定义（纯类型包，无运行时产物）",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}
