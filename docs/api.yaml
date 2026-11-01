@@ -198,7 +198,7 @@ paths:
     get:
       tags: [文档]
       summary: 分页读文档
-      description: 返回有限属性（id、doc_title、create_time）；正文走 `/docs/{id}/body`。
+      description: 返回基础属性（id、doc_title、doc_category_id、doc_reference、doc_reference_link、create_time）；正文走 `/docs/{id}/body`。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
@@ -219,7 +219,7 @@ paths:
     get:
       tags: [文档]
       summary: 读一个文档
-      description: 返回有限属性（id、doc_title、create_time）；正文走 `/docs/{id}/body`。
+      description: 返回基础属性（id、doc_title、doc_category_id、doc_reference、doc_reference_link、create_time）；正文走 `/docs/{id}/body`。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -552,10 +552,19 @@ paths:
           application/json:
             schema:
               type: object
-              required: [doc_title, doc_body]
+              required: [doc_title, doc_category_id, doc_reference, doc_reference_link, doc_body]
               properties:
                 doc_title:
                   type: string
+                doc_category_id:
+                  type: integer
+                  description: 分类ID（须为已存在的分类）
+                doc_reference:
+                  type: string
+                  description: 参考来源
+                doc_reference_link:
+                  type: string
+                  description: 参考来源链接
                 doc_body:
                   type: string
       responses:
@@ -606,6 +615,15 @@ paths:
               properties:
                 doc_title:
                   type: string
+                doc_category_id:
+                  type: integer
+                  description: 分类ID（须为已存在的分类）
+                doc_reference:
+                  type: string
+                  description: 参考来源
+                doc_reference_link:
+                  type: string
+                  description: 参考来源链接
                 doc_body:
                   type: string
       responses:
@@ -1041,12 +1059,21 @@ components:
     # ---------- 文档 ----------
     DocSummary:
       type: object
-      description: 文档有限属性（前台可见）
+      description: 文档基础属性（前台可见）
       properties:
         id:
           type: integer
         doc_title:
           type: string
+        doc_category_id:
+          type: integer
+          description: 分类ID（对应 cake_doc_category.id）
+        doc_reference:
+          type: string
+          description: 参考来源
+        doc_reference_link:
+          type: string
+          description: 参考来源链接
         create_time:
           type: string
           format: date-time

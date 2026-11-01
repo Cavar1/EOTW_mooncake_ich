@@ -48,8 +48,8 @@ mooncake-ich/
 **骨架已搭好，业务未开始。** 截至 2026-10-12：
 
 - [x] monorepo 骨架、三个应用可并行启动（`pnpm dev`），`/api/health` 正常（计划书 `.agent/plan/init-monorepo.md` 已完成）
-- [x] 数据库设计启动：`docs/` 下已有 `cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body` 六张表的建表 SQL（前台用户与管理员两套独立账号，不含角色/权限体系）
-- [x] 后端已接入 MySQL：`store/db.ts` 连接池（含 `withTransaction` 事务辅助） + `cake_user`/`cake_admin`/`cake_auth`/`cake_admin_auth`/`cake_doc`/`cake_doc_body` 数据访问层完成（计划书 `.agent/plan/user-store.md`、`.agent/plan/user-admin-split.md`、`.agent/plan/doc-store.md`）；业务路由、JWT 鉴权未实现
+- [x] 数据库设计启动：`docs/` 下已有 `cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body`、`cake_doc_category` 七张表的建表 SQL（前台用户与管理员两套独立账号，不含角色/权限体系；`cake_doc.doc_category_id` 外键关联 `cake_doc_category`）
+- [x] 后端已接入 MySQL：`store/db.ts` 连接池（含 `withTransaction` 事务辅助） + 上述各表的数据访问层完成（计划书 `.agent/plan/user-store.md`、`.agent/plan/user-admin-split.md`、`.agent/plan/doc-store.md`、`.agent/plan/doc-store-sql-sync.md`）；业务路由、JWT 鉴权未实现
 - [ ] 前端仅有骨架首页（HomeView），路由、状态管理待扩展
 - [ ] 对话（问答）、打卡功能完全未动工
 
@@ -92,3 +92,13 @@ mooncake-ich/
 3. **端口、代理、目录结构、依赖、脚本**变化 → 更新"仓库结构""技术栈"。
 4. **约定变化**（代码风格、工作流、提交流程等）→ 更新"开发约定"。
 5. 阶段性验收完成（如"后端鉴权完成""前端页面完成"）→ 更新"当前状态"勾选。
+
+## 七、内容待办清单（docs/articles）
+
+来源：`docs/articles-review-20261026.md` 审核报告中标注"后续处理"的项，尚未处理。
+
+- [ ] **008 莲蓉月饼（百度百科）**：索引 status 为 ok，但做法仅 3 步即中断（无包制/烘烤），需补全步骤或改 partial；"陈维清意外发明莲蓉"轶事需标注为传说。
+- [ ] **009 月饼（百度百科）**：删除保健功效宣称与"短期内死亡"等疾病恐吓表述；正文疑似截断，复核后改 partial；另有错字（簿皮、擀的太短、顶冻乌龙茶）与书名《西湖游览志会》待订正。
+- [ ] **011、013、015 网页残留清理**：删除"图源：…"、微博话题标签、"（配图：…）"、"### 配图说明"等无图图注与编辑署名残留。
+- [ ] **标题层级统一**：仍有 20+ 篇用 `**加粗**` 代替小节标题，需统一为 `##/###`，保证目录生成与层级识别。
+- [ ] **编号空号**：已删除 16 篇（001/003/004/016/019/020/030/031/032/034/035/036/038/041/042/043），`articles.json` 保留 34 条；编号未重排，如需连续编号需另行批量改名。

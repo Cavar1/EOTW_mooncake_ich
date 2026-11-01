@@ -7,6 +7,9 @@ import * as docBodyStore from './docBody.js'
 export interface DocEntity {
   id: number
   docTitle: string
+  docCategoryId: number
+  docReference: string
+  docReferenceLink: string
   createTime: Date
   creatorId: number
   updateTime: Date
@@ -29,6 +32,9 @@ export interface DocPage {
 /** 新增文档入参（创建/更新用户 id 由上层鉴权后传入） */
 export interface DocCreateInput {
   docTitle: string
+  docCategoryId: number
+  docReference: string
+  docReferenceLink: string
   docBody: string
   creatorId: number
   updaterId: number
@@ -37,6 +43,9 @@ export interface DocCreateInput {
 /** 修改文档入参（仅更新给定的字段） */
 export interface DocUpdateInput {
   docTitle?: string
+  docCategoryId?: number
+  docReference?: string
+  docReferenceLink?: string
   docBody?: string
   updaterId: number
 }
@@ -53,13 +62,17 @@ interface TotalRow extends RowDataPacket {
 }
 
 /** 基础查询 */
-const DOC_SELECT = `SELECT id, doc_title AS docTitle, create_time AS createTime,
-  creator_id AS creatorId, update_time AS updateTime, updater_id AS updaterId FROM cake_doc`
+const DOC_SELECT = `SELECT id, doc_title AS docTitle, doc_category_id AS docCategoryId,
+  doc_reference AS docReference, doc_reference_link AS docReferenceLink,
+  create_time AS createTime, creator_id AS creatorId, update_time AS updateTime,
+  updater_id AS updaterId FROM cake_doc`
 
 /** 详情查询（属性 + 正文） */
-const DOC_DETAIL_SELECT = `SELECT d.id, d.doc_title AS docTitle, d.create_time AS createTime,
-  d.creator_id AS creatorId, d.update_time AS updateTime, d.updater_id AS updaterId,
-  b.doc_body AS docBody FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id`
+const DOC_DETAIL_SELECT = `SELECT d.id, d.doc_title AS docTitle, d.doc_category_id AS docCategoryId,
+  d.doc_reference AS docReference, d.doc_reference_link AS docReferenceLink,
+  d.create_time AS createTime, d.creator_id AS creatorId, d.update_time AS updateTime,
+  d.updater_id AS updaterId, b.doc_body AS docBody
+  FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id`
 
 /** 分页查询文档 */
 export async function page(pageNo: number, pageSize: number): Promise<DocPage> {
@@ -90,8 +103,16 @@ export async function findDetailById(id: number, tx?: TxHelpers): Promise<DocDet
 export async function create(input: DocCreateInput): Promise<DocDetail> {
   return withTransaction(async (tx) => {
     const result = await tx.execute(
-      'INSERT INTO cake_doc (doc_title, creator_id, updater_id) VALUES (?, ?, ?)',
-      [input.docTitle, input.creatorId, input.updaterId],
+      `INSERT INTO cake_doc (doc_title, doc_category_id, doc_reference, doc_reference_link,
+        creator_id, updater_id) VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        input.docTitle,
+        input.docCategoryId,
+        input.docReference,
+        input.docReferenceLink,
+        input.creatorId,
+        input.updaterId,
+      ],
     )
     const id = result.insertId
     await docBodyStore.create(id, input.docBody, tx)
@@ -105,16 +126,24 @@ export async function create(input: DocCreateInput): Promise<DocDetail> {
 
 /** 按主键更新文档属性与正文（仅更新给定字段），返回 void */
 export async function update(id: number, input: DocUpdateInput): Promise<void> {
-  const { docTitle, docBody, updaterId } = input
-  if (docTitle === undefined && docBody === undefined) {
+  const { docTitle, docCategoryId, docReference, docReferenceLink, docBody, updaterId } = input
+  const attrs: { column: string; value: ExecuteValues | undefined }[] = [
+    { column: 'doc_title', value: docTitle },
+    { column: 'doc_category_id', value: docCategoryId },
+    { column: 'doc_reference', value: docReference },
+    { column: 'doc_reference_link', value: docReferenceLink },
+  ]
+  if (attrs.every((attr) => attr.value === undefined) && docBody === undefined) {
     return
   }
   await withTransaction(async (tx) => {
     const sets: string[] = []
     const params: ExecuteValues[] = []
-    if (docTitle !== undefined) {
-      sets.push('doc_title = ?')
-      params.push(docTitle)
+    for (const { column, value } of attrs) {
+      if (value !== undefined) {
+        sets.push(`${column} = ?`)
+        params.push(value)
+      }
     }
     sets.push('updater_id = ?')
     params.push(updaterId)
