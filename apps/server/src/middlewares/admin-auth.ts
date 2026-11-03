@@ -3,23 +3,12 @@ import type { RequestHandler } from 'express'
 import type { ApiResponse } from '@mooncake/shared'
 import type { AdminEntity } from '../store/admin.js'
 import { authenticate } from '../service/adminAuth.js'
+import { readBearerToken } from './bearer.js'
 
 /** res.locals 中保存当前登录管理员与令牌的键 */
 export interface AdminLocals {
   admin: AdminEntity
   adminToken: string
-}
-
-/** 从请求头解析 Bearer 令牌，缺失或格式错误返回 null */
-export function readBearerToken(header: string | undefined): string | null {
-  if (!header) {
-    return null
-  }
-  const [scheme, token] = header.split(' ')
-  if (scheme !== 'Bearer' || !token) {
-    return null
-  }
-  return token
 }
 
 /** 要求有效的管理员令牌；失败直接 401，不进业务层 */

@@ -2,7 +2,7 @@
 openapi: '3.1.2'
 info:
   title: 月饼映匠心 API
-  version: '0.2.2'
+  version: '0.2.3'
   description: |
     广式月饼非遗文化展示系统 API 约定。
 
@@ -24,7 +24,7 @@ info:
 
     ## 前台与管理端分离
 
-    - 面向用户端的接口直接挂在根路径：`/docs`、`/conversations`、`/checkins`
+    - 面向用户端的接口直接挂在根路径：`/auth`、`/doc-categories`、`/docs`、`/conversations`、`/checkins`
     - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/conversations`、`/admin/checkins`、`/admin/admins`
     - 两类接口相互独立，不共用路径、不共用账号；同一资源的两种读法（读自己 / 读全部）分别存在于两侧
 
@@ -194,14 +194,37 @@ paths:
                               - type: 'null'
 
   # ==================== 文档（前台） ====================
+  /doc-categories:
+    get:
+      tags: [文档]
+      summary: 列出全部文档分类
+      description: 分类量小且稳定，一次返回全部，不分页。
+      security: []
+      responses:
+        '200':
+          description: 文档分类列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/DocCategory'
+
   /docs:
     get:
       tags: [文档]
       summary: 分页读文档
-      description: 返回基础属性（id、docTitle、docCategoryId、docReference、docReferenceLink、createTime）；正文走 `/docs/{id}/body`。
+      description: 返回基础属性（id、docTitle、docCategoryId、docReference、docReferenceLink），不含创建/更新时间与人员字段；正文走 `/docs/{id}/body`。
+      security: []
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/CategoryIdParam'
       responses:
         '200':
           description: 文档分页列表
@@ -219,7 +242,8 @@ paths:
     get:
       tags: [文档]
       summary: 读一个文档
-      description: 返回基础属性（id、docTitle、docCategoryId、docReference、docReferenceLink、createTime）；正文走 `/docs/{id}/body`。
+      description: 返回基础属性（id、docTitle、docCategoryId、docReference、docReferenceLink）；正文走 `/docs/{id}/body`。
+      security: []
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -241,6 +265,7 @@ paths:
     get:
       tags: [文档]
       summary: 读一个文档正文
+      security: []
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -990,6 +1015,14 @@ components:
         default: 20
         minimum: 1
         maximum: 100
+    CategoryIdParam:
+      name: categoryId
+      in: query
+      required: false
+      description: 分类ID（对应 cake_doc_category.id），不传则查全部
+      schema:
+        type: integer
+        minimum: 1
 
   responses:
     Error:
@@ -1060,9 +1093,17 @@ components:
           type: integer
 
     # ---------- 文档 ----------
+    DocCategory:
+      type: object
+      description: 文档分类
+      properties:
+        id:
+          type: integer
+        categoryName:
+          type: string
     DocSummary:
       type: object
-      description: 文档基础属性（前台可见）
+      description: 文档基础属性（前台可见，不含时间与人员字段）
       properties:
         id:
           type: integer
@@ -1077,15 +1118,15 @@ components:
         docReferenceLink:
           type: string
           description: 参考来源链接
-        createTime:
-          type: string
-          format: date-time
     DocAdmin:
       description: 文档更多属性（管理端）
       allOf:
         - $ref: '#/components/schemas/DocSummary'
         - type: object
           properties:
+            createTime:
+              type: string
+              format: date-time
             creatorId:
               type: integer
             updaterId:
@@ -1109,9 +1150,6 @@ components:
           type: integer
         docBody:
           type: string
-        updateTime:
-          type: string
-          format: date-time
     DocPage:
       type: object
       description: 前台文档分页

@@ -63,6 +63,7 @@ export async function createDoc(input: DocCreateParams, adminId: number): Promis
   await assertCategoryExists(input.docCategoryId)
   const doc = await docStore.create({ ...input, creatorId: adminId, updaterId: adminId })
   await cacheDelPattern(cacheKeys.docPagePattern)
+  await cacheDelPattern(cacheKeys.webDocPagePattern)
   return doc
 }
 
@@ -80,8 +81,9 @@ export async function updateDoc(
     await assertCategoryExists(input.docCategoryId)
   }
   await docStore.update(id, { ...input, updaterId: adminId })
-  await cacheDel([cacheKeys.docDetail(id)])
+  await cacheDel([cacheKeys.docDetail(id), cacheKeys.webDocSummary(id), cacheKeys.webDocBody(id)])
   await cacheDelPattern(cacheKeys.docPagePattern)
+  await cacheDelPattern(cacheKeys.webDocPagePattern)
   return getDocDetail(id)
 }
 
@@ -92,6 +94,7 @@ export async function deleteDoc(id: number): Promise<void> {
     throw new BusinessError(404, '文档不存在')
   }
   await docStore.remove(id)
-  await cacheDel([cacheKeys.docDetail(id)])
+  await cacheDel([cacheKeys.docDetail(id), cacheKeys.webDocSummary(id), cacheKeys.webDocBody(id)])
   await cacheDelPattern(cacheKeys.docPagePattern)
+  await cacheDelPattern(cacheKeys.webDocPagePattern)
 }

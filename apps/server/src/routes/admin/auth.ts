@@ -1,9 +1,10 @@
 /** 管理端认证路由：登录、下线、登录状态 */
 import { Router } from 'express'
 import type { ApiResponse } from '@mooncake/shared'
-import { currentAdmin, readBearerToken, requireAdmin } from '../../middlewares/admin-auth.js'
+import { currentAdmin, requireAdmin } from '../../middlewares/admin-auth.js'
+import { readBearerToken } from '../../middlewares/bearer.js'
 import * as adminAuthService from '../../service/adminAuth.js'
-import { requireString } from './params.js'
+import { requireString } from '../params.js'
 
 export const adminAuthRouter = Router()
 

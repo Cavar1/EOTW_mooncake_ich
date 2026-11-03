@@ -1,6 +1,6 @@
-/** 管理端路由参数解析：统一分页与主键参数校验 */
+/** 路由参数解析：统一分页、主键与正整数字段校验（管理端与前台共用） */
 import type { Request } from 'express'
-import { BusinessError } from '../../service/errors.js'
+import { BusinessError } from '../service/errors.js'
 
 /** 默认分页大小 */
 const DEFAULT_PAGE_SIZE = 20
@@ -55,6 +55,23 @@ export function parseId(req: Request): number {
     throw new BusinessError(400, 'id 必须为正整数')
   }
   return id
+}
+
+/** 解析可选的正整数 query 参数；未提供返回 undefined，非法抛 400 */
+export function optionalPositiveIntQuery(
+  req: Request,
+  field: string,
+  label: string,
+): number | undefined {
+  const value = req.query[field]
+  if (value === undefined) {
+    return undefined
+  }
+  const parsed = toPositiveInt(value)
+  if (parsed === null) {
+    throw new BusinessError(400, `${label}必须为正整数`)
+  }
+  return parsed
 }
 
 /** 取必填字符串字段，缺失或非字符串抛 400 */

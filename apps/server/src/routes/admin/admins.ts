@@ -4,7 +4,7 @@ import type { ApiResponse } from '@mooncake/shared'
 import type { AdminPage } from '../../store/admin.js'
 import { currentAdmin, requireAdmin } from '../../middlewares/admin-auth.js'
 import * as adminService from '../../service/admin.js'
-import { optionalString, parseId, parsePageQuery, requireString } from './params.js'
+import { optionalString, parseId, parsePageQuery, requireString } from '../params.js'
 
 export const adminAdminsRouter = Router()
 

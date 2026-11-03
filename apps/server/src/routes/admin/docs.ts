@@ -11,7 +11,7 @@ import {
   parsePageQuery,
   requirePositiveInt,
   requireString,
-} from './params.js'
+} from '../params.js'
 
 export const adminDocsRouter = Router()
 

@@ -177,4 +177,12 @@ export const cacheKeys = {
   docDetail: (id: number): string => `doc:detail:${id}`,
   docPage: (pageNo: number, pageSize: number): string => `doc:page:${pageNo}:${pageSize}`,
   docPagePattern: 'doc:page:*',
+  docCategories: 'doc:categories',
+  user: (id: number): string => `user:${id}`,
+  userToken: (token: string): string => `auth:user-token:${token}`,
+  webDocSummary: (id: number): string => `doc:web:summary:${id}`,
+  webDocBody: (id: number): string => `doc:web:body:${id}`,
+  webDocPage: (categoryId: number | undefined, pageNo: number, pageSize: number): string =>
+    `doc:web:page:${categoryId ?? 'all'}:${pageNo}:${pageSize}`,
+  webDocPagePattern: 'doc:web:page:*',
 }

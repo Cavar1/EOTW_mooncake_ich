@@ -161,8 +161,13 @@ describe('service/doc', () => {
     await deleteDoc(1)
 
     expect(docStore.remove).toHaveBeenCalledWith(1)
-    expect(cache.cacheDel).toHaveBeenCalledWith(['doc:detail:1'])
+    expect(cache.cacheDel).toHaveBeenCalledWith([
+      'doc:detail:1',
+      'doc:web:summary:1',
+      'doc:web:body:1',
+    ])
     expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:page:*')
+    expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:web:page:*')
   })
 
   it('新增文档后失效分页缓存', async () => {
@@ -172,6 +177,7 @@ describe('service/doc', () => {
     await createDoc(createParams, 3)
 
     expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:page:*')
+    expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:web:page:*')
   })
 
   it('新增文档失败时不失效缓存', async () => {
@@ -188,7 +194,12 @@ describe('service/doc', () => {
 
     await updateDoc(1, { docTitle: '新标题' }, 5)
 
-    expect(cache.cacheDel).toHaveBeenCalledWith(['doc:detail:1'])
+    expect(cache.cacheDel).toHaveBeenCalledWith([
+      'doc:detail:1',
+      'doc:web:summary:1',
+      'doc:web:body:1',
+    ])
     expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:page:*')
+    expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:web:page:*')
   })
 })

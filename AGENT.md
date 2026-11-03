@@ -55,10 +55,11 @@ mooncake-ich/
 - [x] 管理端后端完成：认证（登录/下线/状态）、管理员管理、文档管理的 `service/` + `/api/admin` 路由 + `requireAdmin` 鉴权中间件，附 Vitest 单元/接口测试（计划书 `.agent/plan/admin-service.md`）；令牌为不透明随机串，入库 `cake_admin_auth`，每请求查库校验
 - [x] Vitest 测试体系已配置（根 `vitest.config.ts` 聚合三应用、各包 `tests/` 目录）；server 已有 `tests/service`、`tests/routes`、`tests/store` 下的用例
 - [x] 后端已接入 Redis 缓存：`store/redis.ts` 封装懒连接与读写（失败降级直查 MySQL），service 层查询走 cache-aside、写后删除缓存，统一 TTL 600 秒（`REDIS_CACHE_TTL` 可配）（计划书 `.agent/plan/server-redis-cache.md`）
+- [x] 前台后端完成：用户认证（注册/登录/下线/状态，令牌入库 `cake_auth`，实现对齐管理端）+ 文档浏览（分类列表、分页（可选 `categoryId` 筛选）、详情、正文；前台形状不含时间与人员字段），附 Vitest 测试（计划书 `.agent/plan/web-service.md`）
 - [ ] 前端仅有骨架首页（HomeView），路由、状态管理待扩展
 - [ ] 对话（问答）、打卡功能完全未动工
 
-**后端开发计划（待办）**：对话（问答）与打卡功能**暂缓开发**，计划在其它功能（尤其是用户认证功能）开发成熟后再开始。
+**后端开发计划（待办）**：仅剩对话（问答）与打卡功能，计划在其它功能开发成熟后再开始。
 
 ## 五、开发约定
 

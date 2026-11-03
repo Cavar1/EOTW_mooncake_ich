@@ -74,14 +74,29 @@ const DOC_DETAIL_SELECT = `SELECT d.id, d.doc_title AS docTitle, d.doc_category_
   d.updater_id AS updaterId, b.doc_body AS docBody
   FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id`
 
-/** 分页查询文档 */
-export async function page(pageNo: number, pageSize: number): Promise<DocPage> {
+/** 分页查询文档；传入 categoryId 时仅查该分类 */
+export async function page(
+  pageNo: number,
+  pageSize: number,
+  categoryId?: number,
+): Promise<DocPage> {
   const offset = (pageNo - 1) * pageSize
-  const list = await queryRows<DocEntityRow>(`${DOC_SELECT} ORDER BY id LIMIT ? OFFSET ?`, [
-    pageSize,
-    offset,
-  ])
-  const totals = await queryRows<TotalRow>('SELECT COUNT(*) AS total FROM cake_doc')
+  if (categoryId === undefined) {
+    const list = await queryRows<DocEntityRow>(`${DOC_SELECT} ORDER BY id LIMIT ? OFFSET ?`, [
+      pageSize,
+      offset,
+    ])
+    const totals = await queryRows<TotalRow>('SELECT COUNT(*) AS total FROM cake_doc')
+    return { list, total: totals[0]?.total ?? 0, page: pageNo, pageSize }
+  }
+  const list = await queryRows<DocEntityRow>(
+    `${DOC_SELECT} WHERE doc_category_id = ? ORDER BY id LIMIT ? OFFSET ?`,
+    [categoryId, pageSize, offset],
+  )
+  const totals = await queryRows<TotalRow>(
+    'SELECT COUNT(*) AS total FROM cake_doc WHERE doc_category_id = ?',
+    [categoryId],
+  )
   return { list, total: totals[0]?.total ?? 0, page: pageNo, pageSize }
 }
 
