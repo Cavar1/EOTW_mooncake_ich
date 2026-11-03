@@ -1,0 +1,157 @@
+/** Redis 缓存读写封装：懒连接，异常一律降级为未命中/静默失败 */
+import { createClient, type RedisClientType } from 'redis'
+import { env } from '../config/env.js'
+
+/** 连接失败后的冷却时间（毫秒），期间不再尝试连接，避免每个请求都卡连接超时 */
+const RETRY_INTERVAL_MS = 30_000
+
+/** 单例客户端；null 表示尚未连接或已丢弃 */
+let client: RedisClientType | null = null
+
+/** 正在进行的连接流程，避免并发重复连接 */
+let connecting: Promise<RedisClientType | null> | null = null
+
+/** 冷却截止时间戳，早于该时间不再尝试连接 */
+let retryAfter = 0
+
+/** 打印降级告警 */
+function warn(message: string): void {
+  console.warn(`[redis] ${message}，本次降级直查数据库`)
+}
+
+/** 丢弃当前客户端并进入冷却期 */
+function discard(cause: unknown, reason: string): void {
+  warn(`${reason}：${(cause as Error | undefined)?.message ?? String(cause)}`)
+  retryAfter = Date.now() + RETRY_INTERVAL_MS
+  const current = client
+  client = null
+  if (current) {
+    try {
+      current.destroy()
+    } catch {
+      // 销毁失败无需处理
+    }
+  }
+}
+
+/** 建立连接；失败时进入冷却期并返回 null */
+async function connect(): Promise<RedisClientType | null> {
+  let created: RedisClientType | null = null
+  try {
+    created = createClient({
+      socket: {
+        host: env.redis.host,
+        port: env.redis.port,
+        connectTimeout: 2000,
+      },
+      password: env.redis.password || undefined,
+      database: env.redis.db,
+    })
+    created.on('error', (err: Error) => {
+      // 运行期连接错误：仅记录，具体命令失败由各方法自行降级
+      console.warn(`[redis] 连接异常：${err.message}`)
+    })
+    await created.connect()
+    client = created
+    return created
+  } catch (err) {
+    warn(`连接失败：${(err as Error | undefined)?.message ?? String(err)}`)
+    retryAfter = Date.now() + RETRY_INTERVAL_MS
+    try {
+      created?.destroy()
+    } catch {
+      // 销毁失败无需处理
+    }
+    return null
+  }
+}
+
+/** 取得已连接的客户端；不可用时返回 null（不抛错） */
+async function getClient(): Promise<RedisClientType | null> {
+  if (client) {
+    return client
+  }
+  if (Date.now() < retryAfter) {
+    return null
+  }
+  if (!connecting) {
+    connecting = connect()
+  }
+  try {
+    return await connecting
+  } finally {
+    connecting = null
+  }
+}
+
+/** 读缓存：命中返回反序列化对象，未命中或不可用返回 null */
+export async function cacheGet<T>(key: string): Promise<T | null> {
+  const redis = await getClient()
+  if (!redis) {
+    return null
+  }
+  try {
+    const raw = await redis.get(key)
+    return raw === null ? null : (JSON.parse(raw) as T)
+  } catch (err) {
+    discard(err, '读取失败')
+    return null
+  }
+}
+
+/** 写缓存（统一 TTL），失败仅告警 */
+export async function cacheSet(key: string, value: unknown): Promise<void> {
+  const redis = await getClient()
+  if (!redis) {
+    return
+  }
+  try {
+    await redis.set(key, JSON.stringify(value), { EX: env.redis.cacheTtl })
+  } catch (err) {
+    discard(err, '写入失败')
+  }
+}
+
+/** 精确删除若干 key，失败仅告警 */
+export async function cacheDel(...keys: string[]): Promise<void> {
+  if (keys.length === 0) {
+    return
+  }
+  const redis = await getClient()
+  if (!redis) {
+    return
+  }
+  try {
+    await redis.del(keys)
+  } catch (err) {
+    discard(err, '删除失败')
+  }
+}
+
+/** 按通配符批量删除（SCAN 遍历，避免 KEYS 阻塞），失败仅告警 */
+export async function cacheDelPattern(pattern: string): Promise<void> {
+  const redis = await getClient()
+  if (!redis) {
+    return
+  }
+  try {
+    for await (const keys of redis.scanIterator({ MATCH: pattern, COUNT: 100 })) {
+      if (keys.length > 0) {
+        await redis.del(keys)
+      }
+    }
+  } catch (err) {
+    discard(err, '批量删除失败')
+  }
+}
+
+/** 业务缓存 key 构造（集中管理，避免跨文件拼写不一致） */
+export const cacheKeys = {
+  admin: (id: number): string => `admin:${id}`,
+  adminPage: (pageNo: number, pageSize: number): string => `admin:page:${pageNo}:${pageSize}`,
+  adminPagePattern: 'admin:page:*',
+  adminToken: (token: string): string => `auth:admin-token:${token}`,
+  docDetail: (id: number): string => `doc:detail:${id}`,
+  docPage: (pageNo: number, pageSize: number): string => `doc:page:${pageNo}:${pageSize}`,
+  docPagePattern: 'doc:page:*',
+}

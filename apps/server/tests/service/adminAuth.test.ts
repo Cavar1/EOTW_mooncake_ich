@@ -1,4 +1,4 @@
-/** 管理员认证 service 单元测试：mock 数据层，覆盖登录/下线/状态各分支 */
+/** 管理员认证 service 单元测试：mock 数据层与缓存，覆盖登录/下线/状态/令牌缓存各分支 */
 import bcrypt from 'bcryptjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -11,9 +11,20 @@ vi.mock('../../src/store/adminAuthToken.js', () => ({
   findAdminIdByToken: vi.fn(),
   disable: vi.fn(),
 }))
+vi.mock('../../src/store/redis.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/store/redis.js')>()
+  return {
+    ...actual,
+    cacheGet: vi.fn(),
+    cacheSet: vi.fn(),
+    cacheDel: vi.fn(),
+    cacheDelPattern: vi.fn(),
+  }
+})
 
 import * as adminStore from '../../src/store/admin.js'
 import * as tokenStore from '../../src/store/adminAuthToken.js'
+import * as cache from '../../src/store/redis.js'
 import { authenticate, login, logout, status } from '../../src/service/adminAuth.js'
 import { BusinessError } from '../../src/service/errors.js'
 
@@ -68,9 +79,10 @@ describe('service/adminAuth', () => {
     expect(tokenStore.create).not.toHaveBeenCalled()
   })
 
-  it('下线时使当前令牌失效', async () => {
+  it('下线时使当前令牌失效并清除令牌缓存', async () => {
     await logout('token-abc')
     expect(tokenStore.disable).toHaveBeenCalledWith('token-abc')
+    expect(cache.cacheDel).toHaveBeenCalledWith('auth:admin-token:token-abc')
   })
 
   it('未携带令牌时状态为未登录', async () => {
@@ -112,5 +124,24 @@ describe('service/adminAuth', () => {
     vi.mocked(adminStore.findById).mockResolvedValue(null)
 
     expect(await authenticate('token-7')).toBeNull()
+  })
+
+  it('authenticate 令牌与管理员的缓存都命中时不查库', async () => {
+    const cachedAdmin = { id: 1, name: 'root', createTime }
+    vi.mocked(cache.cacheGet).mockResolvedValueOnce('1').mockResolvedValueOnce(cachedAdmin)
+
+    expect(await authenticate('token-1')).toEqual(cachedAdmin)
+    expect(tokenStore.findAdminIdByToken).not.toHaveBeenCalled()
+    expect(adminStore.findById).not.toHaveBeenCalled()
+  })
+
+  it('authenticate 未命中缓存时查库并回填令牌与管理员缓存', async () => {
+    vi.mocked(cache.cacheGet).mockResolvedValue(null)
+    vi.mocked(tokenStore.findAdminIdByToken).mockResolvedValue(1)
+    vi.mocked(adminStore.findById).mockResolvedValue({ id: 1, name: 'root', createTime })
+
+    expect(await authenticate('token-1')).toEqual({ id: 1, name: 'root', createTime })
+    expect(cache.cacheSet).toHaveBeenCalledWith('auth:admin-token:token-1', '1')
+    expect(cache.cacheSet).toHaveBeenCalledWith('admin:1', { id: 1, name: 'root', createTime })
   })
 })

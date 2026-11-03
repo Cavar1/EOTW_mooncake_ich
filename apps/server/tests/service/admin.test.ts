@@ -1,4 +1,4 @@
-/** 管理员管理 service 单元测试：mock 数据层，覆盖判重/哈希/存在性/自删保护 */
+/** 管理员管理 service 单元测试：mock 数据层与缓存，覆盖判重/哈希/存在性/自删保护/缓存失效 */
 import bcrypt from 'bcryptjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,8 +10,19 @@ vi.mock('../../src/store/admin.js', () => ({
   update: vi.fn(),
   remove: vi.fn(),
 }))
+vi.mock('../../src/store/redis.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/store/redis.js')>()
+  return {
+    ...actual,
+    cacheGet: vi.fn(),
+    cacheSet: vi.fn(),
+    cacheDel: vi.fn(),
+    cacheDelPattern: vi.fn(),
+  }
+})
 
 import * as adminStore from '../../src/store/admin.js'
+import * as cache from '../../src/store/redis.js'
 import {
   createAdmin,
   deleteAdmin,
@@ -28,12 +39,38 @@ describe('service/admin', () => {
     vi.resetAllMocks()
   })
 
-  it('分页查询直透数据层', async () => {
+  it('分页查询直透数据层并回填缓存', async () => {
     const pageData = { list: [admin], total: 1, page: 2, pageSize: 10 }
+    vi.mocked(cache.cacheGet).mockResolvedValue(null)
     vi.mocked(adminStore.page).mockResolvedValue(pageData)
 
     expect(await pageAdmins(2, 10)).toEqual(pageData)
     expect(adminStore.page).toHaveBeenCalledWith(2, 10)
+    expect(cache.cacheSet).toHaveBeenCalledWith('admin:page:2:10', pageData)
+  })
+
+  it('分页查询命中缓存时不查库', async () => {
+    const pageData = { list: [admin], total: 1, page: 2, pageSize: 10 }
+    vi.mocked(cache.cacheGet).mockResolvedValue(pageData)
+
+    expect(await pageAdmins(2, 10)).toEqual(pageData)
+    expect(adminStore.page).not.toHaveBeenCalled()
+    expect(cache.cacheSet).not.toHaveBeenCalled()
+  })
+
+  it('查询管理员命中缓存时不查库', async () => {
+    vi.mocked(cache.cacheGet).mockResolvedValue(admin)
+
+    expect(await getAdmin(1)).toEqual(admin)
+    expect(adminStore.findById).not.toHaveBeenCalled()
+  })
+
+  it('查询管理员未命中时查库并回填缓存', async () => {
+    vi.mocked(cache.cacheGet).mockResolvedValue(null)
+    vi.mocked(adminStore.findById).mockResolvedValue(admin)
+
+    expect(await getAdmin(1)).toEqual(admin)
+    expect(cache.cacheSet).toHaveBeenCalledWith('admin:1', admin)
   })
 
   it('查询不存在的管理员返回 404', async () => {
@@ -128,12 +165,40 @@ describe('service/admin', () => {
     expect(adminStore.remove).not.toHaveBeenCalled()
   })
 
-  it('删除其他管理员时调用数据层', async () => {
+  it('删除其他管理员时调用数据层并失效缓存', async () => {
     vi.mocked(adminStore.findById).mockResolvedValue({ id: 2, name: 'other', createTime })
     vi.mocked(adminStore.remove).mockResolvedValue(undefined)
 
     await deleteAdmin(2, 1)
 
     expect(adminStore.remove).toHaveBeenCalledWith(2)
+    expect(cache.cacheDel).toHaveBeenCalledWith('admin:2')
+    expect(cache.cacheDelPattern).toHaveBeenCalledWith('admin:page:*')
+  })
+
+  it('新增管理员成功后才失效分页缓存', async () => {
+    vi.mocked(adminStore.existsByName).mockResolvedValue(false)
+    vi.mocked(adminStore.create).mockResolvedValue(admin)
+
+    await createAdmin('root', 'p@ss')
+
+    expect(cache.cacheDelPattern).toHaveBeenCalledWith('admin:page:*')
+  })
+
+  it('新增管理员失败时不失效缓存', async () => {
+    vi.mocked(adminStore.existsByName).mockResolvedValue(true)
+
+    await expect(createAdmin('root', 'p@ss')).rejects.toMatchObject({ code: 409 })
+    expect(cache.cacheDelPattern).not.toHaveBeenCalled()
+  })
+
+  it('修改管理员后失效详情与分页缓存', async () => {
+    vi.mocked(adminStore.findById).mockResolvedValue(admin)
+    vi.mocked(adminStore.update).mockResolvedValue(undefined)
+
+    await updateAdmin(1, { name: 'next' })
+
+    expect(cache.cacheDel).toHaveBeenCalledWith('admin:1')
+    expect(cache.cacheDelPattern).toHaveBeenCalledWith('admin:page:*')
   })
 })
