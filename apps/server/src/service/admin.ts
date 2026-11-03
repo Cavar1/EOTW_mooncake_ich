@@ -7,6 +7,11 @@ import { BusinessError } from './errors.js'
 /** bcrypt 哈希强度 */
 const SALT_ROUNDS = 10
 
+/** 判别 MySQL 唯一键冲突（并发下判重失手由唯一索引兜底） */
+function isDuplicateEntry(err: unknown): boolean {
+  return (err as { code?: string } | null | undefined)?.code === 'ER_DUP_ENTRY'
+}
+
 /** 分页查询管理员 */
 export async function pageAdmins(pageNo: number, pageSize: number): Promise<AdminPage> {
   return adminStore.page(pageNo, pageSize)
@@ -27,7 +32,14 @@ export async function createAdmin(name: string, password: string): Promise<Admin
     throw new BusinessError(409, '用户名已存在')
   }
   const hashed = await bcrypt.hash(password, SALT_ROUNDS)
-  return adminStore.create({ name, password: hashed })
+  try {
+    return await adminStore.create({ name, password: hashed })
+  } catch (err) {
+    if (isDuplicateEntry(err)) {
+      throw new BusinessError(409, '用户名已存在')
+    }
+    throw err
+  }
 }
 
 /** 修改管理员：存在性校验、改名判重、新密码哈希 */
@@ -49,7 +61,14 @@ export async function updateAdmin(id: number, input: AdminUpdateInput): Promise<
     patch.password = await bcrypt.hash(input.password, SALT_ROUNDS)
   }
 
-  await adminStore.update(id, patch)
+  try {
+    await adminStore.update(id, patch)
+  } catch (err) {
+    if (isDuplicateEntry(err)) {
+      throw new BusinessError(409, '用户名已存在')
+    }
+    throw err
+  }
   return getAdmin(id)
 }
 

@@ -43,13 +43,17 @@ describe('service/adminAuth', () => {
     expect(tokenStore.create).toHaveBeenCalledWith(result.token, 1)
   })
 
-  it('用户名不存在时返回 400', async () => {
+  it('用户名不存在时返回 400，且执行一次同成本比对避免时序差异', async () => {
     vi.mocked(adminStore.findAuthByName).mockResolvedValue(null)
+    const compareSpy = vi.spyOn(bcrypt, 'compare')
 
     const promise = login('nobody', 'any')
     await expect(promise).rejects.toBeInstanceOf(BusinessError)
     await expect(promise).rejects.toMatchObject({ code: 400 })
+    expect(compareSpy).toHaveBeenCalledTimes(1)
     expect(tokenStore.create).not.toHaveBeenCalled()
+
+    compareSpy.mockRestore()
   })
 
   it('密码错误时返回 400', async () => {

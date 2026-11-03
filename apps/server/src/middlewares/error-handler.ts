@@ -10,11 +10,9 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     console.error('[server] 未处理的错误：', err)
   }
 
-  const body: ApiResponse<null> = {
-    code: isBusiness ? err.code : 500,
-    message: err instanceof Error ? err.message : '服务器内部错误',
-    data: null,
-  }
+  const body: ApiResponse<null> = isBusiness
+    ? { code: err.code, message: err.message, data: null }
+    : { code: 500, message: '服务器内部错误', data: null }
 
   res.status(body.code).json(body)
 }

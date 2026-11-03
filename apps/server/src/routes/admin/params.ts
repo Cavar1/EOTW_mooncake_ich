@@ -5,6 +5,9 @@ import { BusinessError } from '../../service/errors.js'
 /** 默认分页大小 */
 const DEFAULT_PAGE_SIZE = 20
 
+/** 分页大小上限（与 api.yaml PageSizeParam 的 maximum 一致） */
+const MAX_PAGE_SIZE = 100
+
 /** 把字符串解析为正整数，非法返回 null */
 function toPositiveInt(value: unknown): number | null {
   if (typeof value !== 'string' || value.trim() === '') {
@@ -35,6 +38,9 @@ export function parsePageQuery(req: Request): { page: number; pageSize: number }
     const parsed = toPositiveInt(rawPageSize)
     if (parsed === null) {
       throw new BusinessError(400, 'pageSize 必须为正整数')
+    }
+    if (parsed > MAX_PAGE_SIZE) {
+      throw new BusinessError(400, 'pageSize 不能超过 100')
     }
     pageSize = parsed
   }
@@ -68,6 +74,9 @@ export function optionalString(body: unknown, field: string, label: string): str
   }
   if (typeof value !== 'string') {
     throw new BusinessError(400, `${label}必须为字符串`)
+  }
+  if (value.trim() === '') {
+    throw new BusinessError(400, `${label}不能为空`)
   }
   return value
 }

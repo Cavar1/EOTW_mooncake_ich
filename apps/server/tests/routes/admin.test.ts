@@ -84,6 +84,16 @@ describe('routes/admin', () => {
     expect(docService.pageDocs).not.toHaveBeenCalled()
   })
 
+  it('pageSize 超过上限 100 返回 400', async () => {
+    const res = await request(authedApp())
+      .get('/api/admin/docs?pageSize=101')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(400)
+    expect(res.body.code).toBe(400)
+    expect(docService.pageDocs).not.toHaveBeenCalled()
+  })
+
   it('登录成功透传 service 结果', async () => {
     const loginData = { token: 'tok', admin: currentAdmin }
     vi.mocked(adminAuthService.login).mockResolvedValue(loginData)
@@ -214,5 +224,29 @@ describe('routes/admin', () => {
 
     expect(res.status).toBe(400)
     expect(docService.getDocDetail).not.toHaveBeenCalled()
+  })
+
+  it('修改文档传空标题返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .put('/api/admin/docs/1')
+      .set('Authorization', 'Bearer good-token')
+      .send({ doc_title: '' })
+
+    expect(res.status).toBe(400)
+    expect(docService.updateDoc).not.toHaveBeenCalled()
+  })
+
+  it('service 抛未知错误时返回 500 与固定文案', async () => {
+    vi.mocked(docService.getDocDetail).mockRejectedValue(new Error('connect ECONNREFUSED 10.0.0.1'))
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    const res = await request(authedApp())
+      .get('/api/admin/docs/1')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(500)
+    expect(res.body).toEqual({ code: 500, message: '服务器内部错误', data: null })
+
+    errorSpy.mockRestore()
   })
 })

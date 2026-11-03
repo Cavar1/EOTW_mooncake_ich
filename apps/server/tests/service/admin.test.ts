@@ -49,6 +49,25 @@ describe('service/admin', () => {
     expect(adminStore.create).not.toHaveBeenCalled()
   })
 
+  it('并发重名被唯一索引拦截时新增返回 409', async () => {
+    vi.mocked(adminStore.existsByName).mockResolvedValue(false)
+    vi.mocked(adminStore.create).mockRejectedValue(
+      Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' }),
+    )
+
+    await expect(createAdmin('root', 'p@ss')).rejects.toMatchObject({ code: 409 })
+  })
+
+  it('并发改名被唯一索引拦截时修改返回 409', async () => {
+    vi.mocked(adminStore.findById).mockResolvedValue(admin)
+    vi.mocked(adminStore.existsByName).mockResolvedValue(false)
+    vi.mocked(adminStore.update).mockRejectedValue(
+      Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' }),
+    )
+
+    await expect(updateAdmin(1, { name: 'taken' })).rejects.toMatchObject({ code: 409 })
+  })
+
   it('新增管理员时密码以哈希形式入库', async () => {
     vi.mocked(adminStore.existsByName).mockResolvedValue(false)
     vi.mocked(adminStore.create).mockResolvedValue(admin)

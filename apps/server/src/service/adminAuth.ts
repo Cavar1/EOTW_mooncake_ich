@@ -12,6 +12,9 @@ export interface AdminLoginResult {
   admin: AdminEntity
 }
 
+/** 占位哈希：用户名未命中时跑一次同成本比对，避免响应耗时差异暴露用户名存在性 */
+const DUMMY_HASH = bcrypt.hashSync('mooncake-dummy-password', 10)
+
 /** 登录状态 */
 export interface AdminLoginStatus {
   logged_in: boolean
@@ -22,6 +25,7 @@ export interface AdminLoginStatus {
 export async function login(name: string, password: string): Promise<AdminLoginResult> {
   const row = await adminStore.findAuthByName(name)
   if (!row) {
+    await bcrypt.compare(password, DUMMY_HASH)
     throw new BusinessError(400, '用户名或密码错误')
   }
   const matched = await bcrypt.compare(password, row.password)

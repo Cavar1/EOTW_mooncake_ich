@@ -2,7 +2,7 @@
 openapi: '3.1.2'
 info:
   title: 月饼映匠心 API
-  version: '0.2.1'
+  version: '0.2.2'
   description: |
     广式月饼非遗文化展示系统 API 约定。
 
@@ -198,7 +198,7 @@ paths:
     get:
       tags: [文档]
       summary: 分页读文档
-      description: 返回基础属性（id、doc_title、doc_category_id、doc_reference、doc_reference_link、create_time）；正文走 `/docs/{id}/body`。
+      description: 返回基础属性（id、docTitle、docCategoryId、docReference、docReferenceLink、createTime）；正文走 `/docs/{id}/body`。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
@@ -219,7 +219,7 @@ paths:
     get:
       tags: [文档]
       summary: 读一个文档
-      description: 返回基础属性（id、doc_title、doc_category_id、doc_reference、doc_reference_link、create_time）；正文走 `/docs/{id}/body`。
+      description: 返回基础属性（id、docTitle、docCategoryId、docReference、docReferenceLink、createTime）；正文走 `/docs/{id}/body`。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -525,7 +525,7 @@ paths:
     get:
       tags: [管理端]
       summary: 分页读文档（管理端）
-      description: 返回更多属性（含 creator_id、updater_id、update_time）。
+      description: 返回更多属性（含 creatorId、updaterId、updateTime）。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
@@ -659,7 +659,7 @@ paths:
     get:
       tags: [管理端]
       summary: 分页读对话（管理端）
-      description: 可读全部用户的对话，返回更多属性（含 user_id）；可用 `user_id` 过滤。
+      description: 可读全部用户的对话，返回更多属性（含 userId）；可用 `user_id` 过滤。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
@@ -688,7 +688,7 @@ paths:
     get:
       tags: [管理端]
       summary: 读一个对话内容（管理端）
-      description: 可读任意用户的对话，返回更多属性（含 user_id）。
+      description: 可读任意用户的对话，返回更多属性（含 userId）。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -752,7 +752,7 @@ paths:
     get:
       tags: [管理端]
       summary: 分页读打卡记录（管理端）
-      description: 可读全部用户的打卡记录，返回更多属性（含 user_id）；可用 `user_id` 过滤。
+      description: 可读全部用户的打卡记录，返回更多属性（含 userId）；可用 `user_id` 过滤。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
@@ -781,7 +781,7 @@ paths:
     get:
       tags: [管理端]
       summary: 读一个打卡记录（管理端）
-      description: 可读任意用户的打卡记录，返回更多属性（含 user_id）。
+      description: 可读任意用户的打卡记录，返回更多属性（含 userId）。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -1030,6 +1030,9 @@ components:
           type: integer
         name:
           type: string
+        createTime:
+          type: string
+          format: date-time
     AdminDetail:
       type: object
       description: 管理员信息（管理端，密码永不返回）
@@ -1038,7 +1041,7 @@ components:
           type: integer
         name:
           type: string
-        create_time:
+        createTime:
           type: string
           format: date-time
     AdminPage:
@@ -1063,18 +1066,18 @@ components:
       properties:
         id:
           type: integer
-        doc_title:
+        docTitle:
           type: string
-        doc_category_id:
+        docCategoryId:
           type: integer
           description: 分类ID（对应 cake_doc_category.id）
-        doc_reference:
+        docReference:
           type: string
           description: 参考来源
-        doc_reference_link:
+        docReferenceLink:
           type: string
           description: 参考来源链接
-        create_time:
+        createTime:
           type: string
           format: date-time
     DocAdmin:
@@ -1083,11 +1086,11 @@ components:
         - $ref: '#/components/schemas/DocSummary'
         - type: object
           properties:
-            creator_id:
+            creatorId:
               type: integer
-            updater_id:
+            updaterId:
               type: integer
-            update_time:
+            updateTime:
               type: string
               format: date-time
     DocAdminDetail:
@@ -1096,17 +1099,17 @@ components:
         - $ref: '#/components/schemas/DocAdmin'
         - type: object
           properties:
-            doc_body:
+            docBody:
               type: string
     DocBody:
       type: object
       description: 文档正文（前台）
       properties:
-        doc_id:
+        docId:
           type: integer
-        doc_body:
+        docBody:
           type: string
-        update_time:
+        updateTime:
           type: string
           format: date-time
     DocPage:
@@ -1147,19 +1150,19 @@ components:
           type: integer
         title:
           type: string
-        create_time:
+        createTime:
           type: string
           format: date-time
-        update_time:
+        updateTime:
           type: string
           format: date-time
     ConversationAdmin:
-      description: 对话更多属性（管理端，含 user_id）
+      description: 对话更多属性（管理端，含 userId）
       allOf:
         - $ref: '#/components/schemas/ConversationSummary'
         - type: object
           properties:
-            user_id:
+            userId:
               type: integer
     Message:
       type: object
@@ -1172,7 +1175,7 @@ components:
           enum: [user, assistant]
         content:
           type: string
-        create_time:
+        createTime:
           type: string
           format: date-time
     ConversationDetail:
@@ -1231,20 +1234,20 @@ components:
       properties:
         id:
           type: integer
-        checkin_date:
+        checkinDate:
           type: string
           format: date
           description: 打卡日期（每天限一次）
-        create_time:
+        createTime:
           type: string
           format: date-time
     CheckinAdmin:
-      description: 打卡记录更多属性（管理端，含 user_id）
+      description: 打卡记录更多属性（管理端，含 userId）
       allOf:
         - $ref: '#/components/schemas/CheckinRecord'
         - type: object
           properties:
-            user_id:
+            userId:
               type: integer
     CheckinPage:
       type: object
