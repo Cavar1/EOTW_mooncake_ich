@@ -14,12 +14,12 @@
 
 ## 二、技术栈
 
-| 层     | 技术                                                                   |
-| ------ | ---------------------------------------------------------------------- |
-| 前端   | Vue 3 + Vite + TypeScript + Pinia + vue-router（admin / web 两个 SPA） |
-| 后端   | Express 5 + TypeScript（tsx 运行，ESM）                                |
-| 数据库 | MySQL 8（建表脚本在 `docs/*.sql`）                                     |
-| 工程   | pnpm workspace monorepo；Prettier 统一格式；无 ESLint                  |
+| 层     | 技术                                                                     |
+| ------ | ------------------------------------------------------------------------ |
+| 前端   | Vue 3 + Vite + TypeScript + Pinia + vue-router（admin / web 两个 SPA）   |
+| 后端   | Express 5 + TypeScript（tsx 运行，ESM）                                  |
+| 数据库 | MySQL 8（建表脚本在 `docs/*.sql`）                                       |
+| 工程   | pnpm workspace monorepo；Prettier 统一格式；无 ESLint                    |
 | 测试   | Vitest 4（server：Node + supertest；admin/web：jsdom + @vue/test-utils） |
 
 ## 三、仓库结构
@@ -46,12 +46,13 @@ mooncake-ich/
 
 ## 四、当前状态
 
-**骨架已搭好，业务未开始。** 截至 2026-10-12：
+**骨架已搭好，管理端后端已成形。** 截至 2026-11-03：
 
 - [x] monorepo 骨架、三个应用可并行启动（`pnpm dev`），`/api/health` 正常（计划书 `.agent/plan/init-monorepo.md` 已完成）
 - [x] 数据库设计启动：`docs/` 下已有 `cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body`、`cake_doc_category` 七张表的建表 SQL（前台用户与管理员两套独立账号，不含角色/权限体系；`cake_doc.doc_category_id` 外键关联 `cake_doc_category`）
-- [x] 后端已接入 MySQL：`store/db.ts` 连接池（含 `withTransaction` 事务辅助） + 上述各表的数据访问层完成（计划书 `.agent/plan/user-store.md`、`.agent/plan/user-admin-split.md`、`.agent/plan/doc-store.md`、`.agent/plan/doc-store-sql-sync.md`）；业务路由、JWT 鉴权未实现
-- [x] Vitest 测试体系已配置（根 `vitest.config.ts` 聚合三应用、各包 `tests/` 目录），暂无测试用例（计划书 `.agent/plan/vitest-setup.md`）
+- [x] 后端已接入 MySQL：`store/db.ts` 连接池（含 `withTransaction` 事务辅助） + 上述各表的数据访问层完成（计划书 `.agent/plan/user-store.md`、`.agent/plan/user-admin-split.md`、`.agent/plan/doc-store.md`、`.agent/plan/doc-store-sql-sync.md`）
+- [x] 管理端后端完成：认证（登录/下线/状态）、管理员管理、文档管理的 `service/` + `/api/admin` 路由 + `requireAdmin` 鉴权中间件，附 Vitest 单元/接口测试（计划书 `.agent/plan/admin-service.md`）；令牌为不透明随机串，入库 `cake_admin_auth`，每请求查库校验
+- [x] Vitest 测试体系已配置（根 `vitest.config.ts` 聚合三应用、各包 `tests/` 目录）；server 已有 `tests/service`、`tests/routes` 下的管理端用例
 - [ ] 前端仅有骨架首页（HomeView），路由、状态管理待扩展
 - [ ] 对话（问答）、打卡功能完全未动工
 
@@ -69,7 +70,8 @@ mooncake-ich/
 
 ### 模块结构习惯
 
-- 后端：`config/`（环境变量）、`routes/`（路由，按业务拆文件并在 `routes/index.ts` 汇总）、`middlewares/`（错误处理、鉴权等）、`service/`（业务逻辑，按需新增）、`store/`（数据访问层，按表拆文件，统一经 `store/db.ts` 的连接池访问，查询出口 camelCase）。
+- 后端：`config/`（环境变量）、`routes/`（路由，按业务拆文件并在 `routes/index.ts` 汇总）、`middlewares/`（错误处理、鉴权等）、`service/`（业务逻辑，按业务域拆文件，调用 `store/`，不感知 Express）、`store/`（数据访问层，按表拆文件，统一经 `store/db.ts` 的连接池访问，查询出口 camelCase）、`tests/`（Vitest 测试，目录与 `src/` 镜像，用 `vi.mock` 隔离 store/service，不依赖真实数据库）。
+- 后端调用方向固定为 `routes → service → store`，禁止反向依赖；业务错误统一抛 `service/errors.ts` 的 `BusinessError`，由 `middlewares/error-handler.ts` 按 `code` 转成统一信封。
 - 前端：`api/http.ts`（fetch 封装 + 统一错误）、`router/`、`stores/`（Pinia）、`views/`、`styles/`。
 
 ### 测试

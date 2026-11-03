@@ -1,0 +1,73 @@
+/** 管理端管理员管理路由：分页、详情、增改删（统一要求管理员令牌） */
+import { Router } from 'express'
+import type { ApiResponse } from '@mooncake/shared'
+import type { AdminPage } from '../../store/admin.js'
+import { currentAdmin, requireAdmin } from '../../middlewares/admin-auth.js'
+import * as adminService from '../../service/admin.js'
+import { optionalString, parseId, parsePageQuery, requireString } from './params.js'
+
+export const adminAdminsRouter = Router()
+
+adminAdminsRouter.use(requireAdmin)
+
+/** 分页读管理员 */
+adminAdminsRouter.get('/', async (req, res, next) => {
+  try {
+    const { page, pageSize } = parsePageQuery(req)
+    const data: AdminPage = await adminService.pageAdmins(page, pageSize)
+    const body: ApiResponse<AdminPage> = { code: 0, message: 'ok', data }
+    res.json(body)
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** 新增管理员 */
+adminAdminsRouter.post('/', async (req, res, next) => {
+  try {
+    const name = requireString(req.body, 'name', '用户名')
+    const password = requireString(req.body, 'password', '密码')
+    const data = await adminService.createAdmin(name, password)
+    const body: ApiResponse<typeof data> = { code: 0, message: 'ok', data }
+    res.json(body)
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** 读一个管理员 */
+adminAdminsRouter.get('/:id', async (req, res, next) => {
+  try {
+    const data = await adminService.getAdmin(parseId(req))
+    const body: ApiResponse<typeof data> = { code: 0, message: 'ok', data }
+    res.json(body)
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** 修改管理员 */
+adminAdminsRouter.put('/:id', async (req, res, next) => {
+  try {
+    const id = parseId(req)
+    const name = optionalString(req.body, 'name', '用户名')
+    const password = optionalString(req.body, 'password', '密码')
+    const data = await adminService.updateAdmin(id, { name, password })
+    const body: ApiResponse<typeof data> = { code: 0, message: 'ok', data }
+    res.json(body)
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** 删除管理员 */
+adminAdminsRouter.delete('/:id', async (req, res, next) => {
+  try {
+    const id = parseId(req)
+    await adminService.deleteAdmin(id, currentAdmin(res).admin.id)
+    const body: ApiResponse<null> = { code: 0, message: 'ok', data: null }
+    res.json(body)
+  } catch (err) {
+    next(err)
+  }
+})

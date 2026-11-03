@@ -2,7 +2,7 @@
 openapi: '3.1.2'
 info:
   title: 月饼映匠心 API
-  version: '0.2.0'
+  version: '0.2.1'
   description: |
     广式月饼非遗文化展示系统 API 约定。
 
@@ -16,7 +16,7 @@ info:
 
     ## 认证
 
-    - 认证方式：请求头 `Authorization: Bearer <token>`（JWT，登录后签发）
+    - 认证方式：请求头 `Authorization: Bearer <token>`。令牌为服务端签发的**不透明随机字符串**，入库于 `cake_auth`（用户）/ `cake_admin_auth`（管理员），每请求查库校验；下线后该令牌立即失效。
     - **两套独立账号**：前台用户与管理员分别存放在 `cake_user`、`cake_admin`，各有独立的登录接口与令牌，令牌互不通用——用户令牌不能访问 `/admin` 接口，管理员令牌也不能访问前台需登录接口
     - 各接口的安全要求以操作级 `security` 为准：`[]` 无需令牌；`[{ bearerAuth }]` 需令牌；`[{ bearerAuth }, {}]` 令牌可选；未标注的操作沿用全局默认
     - 前台：无需令牌的接口对游客开放；需令牌的接口要求有效的**用户**令牌
@@ -964,7 +964,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: JWT
+      bearerFormat: opaque-token
 
   parameters:
     IdParam:

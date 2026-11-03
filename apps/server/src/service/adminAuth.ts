@@ -1,0 +1,58 @@
+/** 管理员认证业务逻辑：登录签发令牌、下线失效、登录状态查询 */
+import { randomBytes } from 'node:crypto'
+import bcrypt from 'bcryptjs'
+import * as adminStore from '../store/admin.js'
+import * as adminAuthTokenStore from '../store/adminAuthToken.js'
+import type { AdminEntity } from '../store/admin.js'
+import { BusinessError } from './errors.js'
+
+/** 登录结果：令牌 + 管理员信息 */
+export interface AdminLoginResult {
+  token: string
+  admin: AdminEntity
+}
+
+/** 登录状态 */
+export interface AdminLoginStatus {
+  logged_in: boolean
+  admin: AdminEntity | null
+}
+
+/** 登录：比对密码成功则签发令牌入库 */
+export async function login(name: string, password: string): Promise<AdminLoginResult> {
+  const row = await adminStore.findAuthByName(name)
+  if (!row) {
+    throw new BusinessError(400, '用户名或密码错误')
+  }
+  const matched = await bcrypt.compare(password, row.password)
+  if (!matched) {
+    throw new BusinessError(400, '用户名或密码错误')
+  }
+
+  const token = randomBytes(32).toString('hex')
+  await adminAuthTokenStore.create(token, row.id)
+  return { token, admin: { id: row.id, name: row.name, createTime: row.createTime } }
+}
+
+/** 下线：当前令牌在服务端失效 */
+export async function logout(token: string): Promise<void> {
+  await adminAuthTokenStore.disable(token)
+}
+
+/** 查令牌对应的管理员，供鉴权中间件使用；无效返回 null */
+export async function authenticate(token: string): Promise<AdminEntity | null> {
+  const adminId = await adminAuthTokenStore.findAdminIdByToken(token)
+  if (adminId === null) {
+    return null
+  }
+  return adminStore.findById(adminId)
+}
+
+/** 登录状态：无令牌或令牌失效均返回未登录，不抛错误 */
+export async function status(token?: string): Promise<AdminLoginStatus> {
+  if (!token) {
+    return { logged_in: false, admin: null }
+  }
+  const admin = await authenticate(token)
+  return admin ? { logged_in: true, admin } : { logged_in: false, admin: null }
+}
