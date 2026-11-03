@@ -20,6 +20,7 @@
 | 后端   | Express 5 + TypeScript（tsx 运行，ESM）                                |
 | 数据库 | MySQL 8（建表脚本在 `docs/*.sql`）                                     |
 | 工程   | pnpm workspace monorepo；Prettier 统一格式；无 ESLint                  |
+| 测试   | Vitest 4（server：Node + supertest；admin/web：jsdom + @vue/test-utils） |
 
 ## 三、仓库结构
 
@@ -27,9 +28,9 @@
 mooncake-ich/
 ├── .agent/plan/            # 计划书（见"开发约定"）
 ├── apps/
-│   ├── server/             # @mooncake/server —— Express API（端口 3000）
-│   ├── admin/              # @mooncake/admin —— 管理后台 SPA（端口 5173）
-│   └── web/                # @mooncake/web —— 前台站点 SPA（端口 5174）
+│   ├── server/             # @mooncake/server —— Express API（端口 3000），tests/ 为后端测试
+│   ├── admin/              # @mooncake/admin —— 管理后台 SPA（端口 5173），tests/ 为组件测试
+│   └── web/                # @mooncake/web —— 前台站点 SPA（端口 5174），tests/ 为组件测试
 ├── packages/
 │   └── shared/             # @mooncake/shared —— 纯类型声明包（src/index.d.ts，零构建）
 ├── docs/                   # 项目文档与初始化
@@ -50,8 +51,11 @@ mooncake-ich/
 - [x] monorepo 骨架、三个应用可并行启动（`pnpm dev`），`/api/health` 正常（计划书 `.agent/plan/init-monorepo.md` 已完成）
 - [x] 数据库设计启动：`docs/` 下已有 `cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body`、`cake_doc_category` 七张表的建表 SQL（前台用户与管理员两套独立账号，不含角色/权限体系；`cake_doc.doc_category_id` 外键关联 `cake_doc_category`）
 - [x] 后端已接入 MySQL：`store/db.ts` 连接池（含 `withTransaction` 事务辅助） + 上述各表的数据访问层完成（计划书 `.agent/plan/user-store.md`、`.agent/plan/user-admin-split.md`、`.agent/plan/doc-store.md`、`.agent/plan/doc-store-sql-sync.md`）；业务路由、JWT 鉴权未实现
+- [x] Vitest 测试体系已配置（根 `vitest.config.ts` 聚合三应用、各包 `tests/` 目录），暂无测试用例（计划书 `.agent/plan/vitest-setup.md`）
 - [ ] 前端仅有骨架首页（HomeView），路由、状态管理待扩展
 - [ ] 对话（问答）、打卡功能完全未动工
+
+**后端开发计划（待办）**：对话（问答）与打卡功能**暂缓开发**，计划在其它功能（尤其是用户认证功能）开发成熟后再开始。
 
 ## 五、开发约定
 
@@ -67,6 +71,13 @@ mooncake-ich/
 
 - 后端：`config/`（环境变量）、`routes/`（路由，按业务拆文件并在 `routes/index.ts` 汇总）、`middlewares/`（错误处理、鉴权等）、`service/`（业务逻辑，按需新增）、`store/`（数据访问层，按表拆文件，统一经 `store/db.ts` 的连接池访问，查询出口 camelCase）。
 - 前端：`api/http.ts`（fetch 封装 + 统一错误）、`router/`、`stores/`（Pinia）、`views/`、`styles/`。
+
+### 测试
+
+- 统一使用 Vitest 4；根 `vitest.config.ts` 聚合 `apps/*/vitest.config.ts`。`pnpm test` 跑全部项目，`pnpm test:watch` 监听，单包用 `pnpm -F <pkg> test`。
+- 测试文件放各包 `tests/` 目录，命名 `*.test.ts`；后端从 `tests/` 导入源码时沿用 `.js` 后缀（如 `../src/app.js`）。
+- 后端用 supertest + `createApp()` 测 HTTP，不 `listen`、不依赖 MySQL；前端用 `@vue/test-utils` + jsdom，Pinia 用 `createPinia()` + `setActivePinia`（暂不引 `@pinia/testing`）。
+- 后端 `typecheck` 走 `tsconfig.test.json`（覆盖 `src` + `tests`）；`build` 仍只编译 `src`，测试不进 `dist`。
 
 ### 数据库
 
@@ -92,3 +103,4 @@ mooncake-ich/
 3. **端口、代理、目录结构、依赖、脚本**变化 → 更新"仓库结构""技术栈"。
 4. **约定变化**（代码风格、工作流、提交流程等）→ 更新"开发约定"。
 5. 阶段性验收完成（如"后端鉴权完成""前端页面完成"）→ 更新"当前状态"勾选。
+6. 测试设施（框架、目录、脚本、依赖）变化 → 更新"技术栈"与"开发约定 · 测试"。

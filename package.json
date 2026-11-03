@@ -14,11 +14,16 @@
     "dev:web": "pnpm -F @mooncake/web dev",
     "build": "pnpm -F @mooncake/server build && pnpm -F @mooncake/admin build && pnpm -F @mooncake/web build",
     "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
     "concurrently": "^9.1.0",
-    "prettier": "^3.6.0"
+    "prettier": "^3.6.0",
+    "vite": "^7.0.0",
+    "vitest": "^4.1.0"
   }
 }
