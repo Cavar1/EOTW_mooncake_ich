@@ -4,15 +4,15 @@ import type { ApiResponse } from '@mooncake/shared'
 import { currentAdmin, requireAdmin } from '../../middlewares/admin-auth.js'
 import { readBearerToken } from '../../middlewares/bearer.js'
 import * as adminAuthService from '../../service/adminAuth.js'
-import { requireString } from '../params.js'
+import { MAX_NAME_CHARS, MAX_PASSWORD_CHARS, requireString } from '../params.js'
 
 export const adminAuthRouter = Router()
 
 /** 登录：凭用户名密码换令牌 */
 adminAuthRouter.post('/login', async (req, res, next) => {
   try {
-    const name = requireString(req.body, 'name', '用户名')
-    const password = requireString(req.body, 'password', '密码')
+    const name = requireString(req.body, 'name', '用户名', MAX_NAME_CHARS)
+    const password = requireString(req.body, 'password', '密码', MAX_PASSWORD_CHARS)
     const data = await adminAuthService.login(name, password)
     const body: ApiResponse<typeof data> = { code: 0, message: 'ok', data }
     res.json(body)

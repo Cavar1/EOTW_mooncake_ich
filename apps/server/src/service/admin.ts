@@ -4,6 +4,7 @@ import * as adminStore from '../store/admin.js'
 import type { AdminEntity, AdminPage, AdminUpdateInput } from '../store/admin.js'
 import { cacheDel, cacheDelPattern, cacheGet, cacheKeys, cacheSet } from '../store/redis.js'
 import { BusinessError } from './errors.js'
+import { assertPasswordFitsBcrypt } from './password.js'
 
 /** bcrypt 哈希强度 */
 const SALT_ROUNDS = 10
@@ -42,6 +43,7 @@ export async function getAdmin(id: number): Promise<AdminEntity> {
 
 /** 新增管理员：用户名判重后哈希密码入库，成功后失效分页缓存 */
 export async function createAdmin(name: string, password: string): Promise<AdminEntity> {
+  assertPasswordFitsBcrypt(password)
   if (await adminStore.existsByName(name)) {
     throw new BusinessError(409, '用户名已存在')
   }
@@ -72,6 +74,7 @@ export async function updateAdmin(id: number, input: AdminUpdateInput): Promise<
     patch.name = input.name
   }
   if (input.password !== undefined) {
+    assertPasswordFitsBcrypt(input.password)
     patch.password = await bcrypt.hash(input.password, SALT_ROUNDS)
   }
 

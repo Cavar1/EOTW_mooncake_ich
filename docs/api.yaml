@@ -2,7 +2,7 @@
 openapi: '3.1.2'
 info:
   title: 月饼映匠心 API
-  version: '0.2.3'
+  version: '0.2.4'
   description: |
     广式月饼非遗文化展示系统 API 约定。
 
@@ -92,9 +92,14 @@ paths:
               properties:
                 name:
                   type: string
-                  description: 用户名（唯一）
+                  description: 用户名（唯一，最多 50 个字符）
+                  minLength: 1
+                  maxLength: 50
                 password:
                   type: string
+                  description: 明文密码，最多 24 个字符；UTF-8 编码后不得超过 bcrypt 的 72 字节上限
+                  minLength: 1
+                  maxLength: 24
       responses:
         '200':
           description: 注册成功
@@ -126,8 +131,14 @@ paths:
               properties:
                 name:
                   type: string
+                  description: 用户名（最多 50 个字符）
+                  minLength: 1
+                  maxLength: 50
                 password:
                   type: string
+                  description: 明文密码，最多 24 个字符；UTF-8 编码后不得超过 bcrypt 的 72 字节上限
+                  minLength: 1
+                  maxLength: 24
       responses:
         '200':
           description: 登录成功，返回令牌与当前用户信息
@@ -479,8 +490,14 @@ paths:
               properties:
                 name:
                   type: string
+                  description: 管理员用户名（最多 50 个字符）
+                  minLength: 1
+                  maxLength: 50
                 password:
                   type: string
+                  description: 明文密码，最多 24 个字符；UTF-8 编码后不得超过 bcrypt 的 72 字节上限
+                  minLength: 1
+                  maxLength: 24
       responses:
         '200':
           description: 登录成功，返回管理员令牌与信息
@@ -902,8 +919,14 @@ paths:
               properties:
                 name:
                   type: string
+                  description: 管理员用户名（最多 50 个字符）
+                  minLength: 1
+                  maxLength: 50
                 password:
                   type: string
+                  description: 明文密码，最多 24 个字符；UTF-8 编码后不得超过 bcrypt 的 72 字节上限
+                  minLength: 1
+                  maxLength: 24
       responses:
         '200':
           description: 新增成功
@@ -953,8 +976,14 @@ paths:
               properties:
                 name:
                   type: string
+                  description: 管理员用户名（最多 50 个字符）
+                  minLength: 1
+                  maxLength: 50
                 password:
                   type: string
+                  description: 明文密码，最多 24 个字符；UTF-8 编码后不得超过 bcrypt 的 72 字节上限
+                  minLength: 1
+                  maxLength: 24
       responses:
         '200':
           description: 修改成功

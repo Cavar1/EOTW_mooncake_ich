@@ -6,6 +6,7 @@ import * as adminAuthTokenStore from '../store/adminAuthToken.js'
 import type { AdminEntity } from '../store/admin.js'
 import { cacheDel, cacheGet, cacheKeys, cacheSet } from '../store/redis.js'
 import { BusinessError } from './errors.js'
+import { assertPasswordFitsBcrypt } from './password.js'
 
 /** 登录结果：令牌 + 管理员信息 */
 export interface AdminLoginResult {
@@ -24,6 +25,7 @@ export interface AdminLoginStatus {
 
 /** 登录：比对密码成功则签发令牌入库 */
 export async function login(name: string, password: string): Promise<AdminLoginResult> {
+  assertPasswordFitsBcrypt(password)
   const row = await adminStore.findAuthByName(name)
   if (!row) {
     await bcrypt.compare(password, DUMMY_HASH)

@@ -8,6 +8,17 @@ const DEFAULT_PAGE_SIZE = 20
 /** 分页大小上限（与 api.yaml PageSizeParam 的 maximum 一致） */
 const MAX_PAGE_SIZE = 100
 
+/** 用户名最大字符数（与 cake_user/cake_admin 的 name varchar(50) 一致） */
+export const MAX_NAME_CHARS = 50
+
+/** 密码最大字符数（按码点计；UTF-8 编码后仍可能超出 bcrypt 的 72 字节，service 层另做兜底） */
+export const MAX_PASSWORD_CHARS = 24
+
+/** 按 Unicode 码点统计字符数（emoji 等代理对按 1 个字符计，与 MySQL varchar 语义一致） */
+function countChars(value: string): number {
+  return [...value].length
+}
+
 /** 把字符串解析为正整数，非法返回 null */
 function toPositiveInt(value: unknown): number | null {
   if (typeof value !== 'string' || value.trim() === '') {
@@ -74,17 +85,30 @@ export function optionalPositiveIntQuery(
   return parsed
 }
 
-/** 取必填字符串字段，缺失或非字符串抛 400 */
-export function requireString(body: unknown, field: string, label: string): string {
+/** 取必填字符串字段，缺失或非字符串抛 400；给定 maxLength 时超长同样抛 400 */
+export function requireString(
+  body: unknown,
+  field: string,
+  label: string,
+  maxLength?: number,
+): string {
   const value = (body as Record<string, unknown> | null | undefined)?.[field]
   if (typeof value !== 'string' || value.trim() === '') {
     throw new BusinessError(400, `${label}不能为空`)
   }
+  if (maxLength !== undefined && countChars(value) > maxLength) {
+    throw new BusinessError(400, `${label}不能超过 ${maxLength} 个字符`)
+  }
   return value
 }
 
-/** 取可选字符串字段；未提供返回 undefined，类型错误抛 400 */
-export function optionalString(body: unknown, field: string, label: string): string | undefined {
+/** 取可选字符串字段；未提供返回 undefined，类型错误抛 400，给定 maxLength 时超长抛 400 */
+export function optionalString(
+  body: unknown,
+  field: string,
+  label: string,
+  maxLength?: number,
+): string | undefined {
   const value = (body as Record<string, unknown> | null | undefined)?.[field]
   if (value === undefined) {
     return undefined
@@ -94,6 +118,9 @@ export function optionalString(body: unknown, field: string, label: string): str
   }
   if (value.trim() === '') {
     throw new BusinessError(400, `${label}不能为空`)
+  }
+  if (maxLength !== undefined && countChars(value) > maxLength) {
+    throw new BusinessError(400, `${label}不能超过 ${maxLength} 个字符`)
   }
   return value
 }

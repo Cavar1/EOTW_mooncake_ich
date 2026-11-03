@@ -95,6 +95,14 @@ describe('service/admin', () => {
     await expect(createAdmin('root', 'p@ss')).rejects.toMatchObject({ code: 409 })
   })
 
+  it('新增管理员密码 UTF-8 超过 72 字节返回 400 且不写库', async () => {
+    const tooLong = '🜀'.repeat(24) // 24 个四字节字符 = 96 字节
+
+    await expect(createAdmin('root', tooLong)).rejects.toMatchObject({ code: 400 })
+    expect(adminStore.existsByName).not.toHaveBeenCalled()
+    expect(adminStore.create).not.toHaveBeenCalled()
+  })
+
   it('并发改名被唯一索引拦截时修改返回 409', async () => {
     vi.mocked(adminStore.findById).mockResolvedValue(admin)
     vi.mocked(adminStore.existsByName).mockResolvedValue(false)
@@ -149,6 +157,13 @@ describe('service/admin', () => {
     const patch = vi.mocked(adminStore.update).mock.calls[0][1]
     expect(patch.name).toBeUndefined()
     expect(await bcrypt.compare('new-p@ss', patch.password ?? '')).toBe(true)
+  })
+
+  it('修改管理员密码 UTF-8 超过 72 字节返回 400 且不写库', async () => {
+    vi.mocked(adminStore.findById).mockResolvedValue(admin)
+
+    await expect(updateAdmin(1, { password: '🜀'.repeat(24) })).rejects.toMatchObject({ code: 400 })
+    expect(adminStore.update).not.toHaveBeenCalled()
   })
 
   it('删除不存在的管理员返回 404', async () => {

@@ -72,6 +72,20 @@ describe('service/userAuth', () => {
     await expect(register('tester', 'p@ss')).rejects.toMatchObject({ code: 409 })
   })
 
+  it('注册时密码 UTF-8 超过 72 字节返回 400 且不判重不写库', async () => {
+    const tooLong = '🜀'.repeat(24) // 24 个四字节字符 = 96 字节
+
+    await expect(register('tester', tooLong)).rejects.toMatchObject({ code: 400 })
+    expect(userStore.existsByName).not.toHaveBeenCalled()
+    expect(userStore.create).not.toHaveBeenCalled()
+  })
+
+  it('登录时密码 UTF-8 超过 72 字节返回 400 且不查库', async () => {
+    await expect(login('tester', '🜀'.repeat(24))).rejects.toMatchObject({ code: 400 })
+    expect(userStore.findAuthByName).not.toHaveBeenCalled()
+    expect(tokenStore.create).not.toHaveBeenCalled()
+  })
+
   it('登录成功时签发令牌并返回用户信息', async () => {
     vi.mocked(userStore.findAuthByName).mockResolvedValue({
       id: 1,

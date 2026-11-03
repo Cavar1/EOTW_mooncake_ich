@@ -87,7 +87,7 @@ mooncake-ich/
 ### 数据库
 
 - 表名 `cake_` 前缀；每张表的建表 SQL 单独放在 `docs/` 下，命名 `cake_xxx.sql`，带字段注释。
-- `cake_user` 与 `cake_admin` 的密码字段为 `varchar(100)`，存 bcrypt 哈希。
+- `cake_user` 与 `cake_admin` 的密码字段为 `varchar(100)`，存 bcrypt 哈希；`name` 为 `varchar(50)`。应用层统一限制：用户名最多 50 个字符、明文密码最多 24 个字符（UTF-8 编码后不得超过 bcrypt 的 72 字节，service 层用 `bcrypt.truncates()` 兜底）。
 
 ### 工作流
 

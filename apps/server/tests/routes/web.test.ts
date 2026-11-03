@@ -72,6 +72,47 @@ describe('routes/web', () => {
     expect(res.body).toEqual({ code: 409, message: '用户名已存在', data: null })
   })
 
+  it('注册用户名超过 50 字符返回 400 且不调用 service', async () => {
+    const res = await request(createApp())
+      .post('/api/auth/register')
+      .send({ name: 'a'.repeat(51), password: 'p@ss' })
+
+    expect(res.status).toBe(400)
+    expect(res.body.code).toBe(400)
+    expect(userAuthService.register).not.toHaveBeenCalled()
+  })
+
+  it('注册密码超过 24 字符返回 400 且不调用 service', async () => {
+    const res = await request(createApp())
+      .post('/api/auth/register')
+      .send({ name: 'tester', password: 'a'.repeat(25) })
+
+    expect(res.status).toBe(400)
+    expect(res.body.code).toBe(400)
+    expect(userAuthService.register).not.toHaveBeenCalled()
+  })
+
+  it('用户名 50 字符、密码 24 字符的边界值正常透传 service', async () => {
+    vi.mocked(userAuthService.register).mockResolvedValue(currentUser)
+    const name = 'a'.repeat(50)
+    const password = 'a'.repeat(24)
+
+    const res = await request(createApp()).post('/api/auth/register').send({ name, password })
+
+    expect(res.status).toBe(200)
+    expect(userAuthService.register).toHaveBeenCalledWith(name, password)
+  })
+
+  it('登录密码超过 24 字符返回 400 且不调用 service', async () => {
+    const res = await request(createApp())
+      .post('/api/auth/login')
+      .send({ name: 'tester', password: 'a'.repeat(25) })
+
+    expect(res.status).toBe(400)
+    expect(res.body.code).toBe(400)
+    expect(userAuthService.login).not.toHaveBeenCalled()
+  })
+
   it('登录成功透传令牌与用户信息', async () => {
     const loginData = { token: 'tok', user: currentUser }
     vi.mocked(userAuthService.login).mockResolvedValue(loginData)

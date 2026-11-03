@@ -6,6 +6,7 @@ import * as authTokenStore from '../store/authToken.js'
 import type { UserEntity } from '../store/user.js'
 import { cacheDel, cacheGet, cacheKeys, cacheSet } from '../store/redis.js'
 import { BusinessError } from './errors.js'
+import { assertPasswordFitsBcrypt } from './password.js'
 
 /** bcrypt 哈希强度 */
 const SALT_ROUNDS = 10
@@ -43,6 +44,7 @@ function isDuplicateEntry(err: unknown): boolean {
 
 /** 注册：用户名判重后哈希密码入库，返回用户信息（不自动登录） */
 export async function register(name: string, password: string): Promise<UserSelf> {
+  assertPasswordFitsBcrypt(password)
   if (await userStore.existsByName(name)) {
     throw new BusinessError(409, '用户名已存在')
   }
@@ -61,6 +63,7 @@ export async function register(name: string, password: string): Promise<UserSelf
 
 /** 登录：比对密码成功则签发令牌入库 */
 export async function login(name: string, password: string): Promise<UserLoginResult> {
+  assertPasswordFitsBcrypt(password)
   const row = await userStore.findAuthByName(name)
   if (!row) {
     await bcrypt.compare(password, DUMMY_HASH)

@@ -54,6 +54,12 @@ describe('service/adminAuth', () => {
     expect(tokenStore.create).toHaveBeenCalledWith(result.token, 1)
   })
 
+  it('登录时密码 UTF-8 超过 72 字节返回 400 且不查库', async () => {
+    await expect(login('root', '🜀'.repeat(24))).rejects.toMatchObject({ code: 400 })
+    expect(adminStore.findAuthByName).not.toHaveBeenCalled()
+    expect(tokenStore.create).not.toHaveBeenCalled()
+  })
+
   it('用户名不存在时返回 400，且执行一次同成本比对避免时序差异', async () => {
     vi.mocked(adminStore.findAuthByName).mockResolvedValue(null)
     const compareSpy = vi.spyOn(bcrypt, 'compare')

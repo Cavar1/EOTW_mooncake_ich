@@ -148,6 +148,36 @@ describe('routes/admin', () => {
     expect(adminService.createAdmin).not.toHaveBeenCalled()
   })
 
+  it('新增管理员用户名超过 50 字符返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .post('/api/admin/admins')
+      .set('Authorization', 'Bearer good-token')
+      .send({ name: 'a'.repeat(51), password: 'p@ss' })
+
+    expect(res.status).toBe(400)
+    expect(adminService.createAdmin).not.toHaveBeenCalled()
+  })
+
+  it('新增管理员密码超过 24 字符返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .post('/api/admin/admins')
+      .set('Authorization', 'Bearer good-token')
+      .send({ name: 'root', password: 'a'.repeat(25) })
+
+    expect(res.status).toBe(400)
+    expect(adminService.createAdmin).not.toHaveBeenCalled()
+  })
+
+  it('修改管理员密码超过 24 字符返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .put('/api/admin/admins/1')
+      .set('Authorization', 'Bearer good-token')
+      .send({ password: 'a'.repeat(25) })
+
+    expect(res.status).toBe(400)
+    expect(adminService.updateAdmin).not.toHaveBeenCalled()
+  })
+
   it('新增重名管理员的业务错误映射为 409', async () => {
     vi.mocked(adminService.createAdmin).mockRejectedValue(new BusinessError(409, '用户名已存在'))
 
