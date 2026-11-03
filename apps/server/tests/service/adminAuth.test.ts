@@ -82,7 +82,7 @@ describe('service/adminAuth', () => {
   it('下线时使当前令牌失效并清除令牌缓存', async () => {
     await logout('token-abc')
     expect(tokenStore.disable).toHaveBeenCalledWith('token-abc')
-    expect(cache.cacheDel).toHaveBeenCalledWith('auth:admin-token:token-abc')
+    expect(cache.cacheDel).toHaveBeenCalledWith(['auth:admin-token:token-abc'], { retries: 1 })
   })
 
   it('未携带令牌时状态为未登录', async () => {

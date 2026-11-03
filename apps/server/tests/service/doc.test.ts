@@ -161,7 +161,7 @@ describe('service/doc', () => {
     await deleteDoc(1)
 
     expect(docStore.remove).toHaveBeenCalledWith(1)
-    expect(cache.cacheDel).toHaveBeenCalledWith('doc:detail:1')
+    expect(cache.cacheDel).toHaveBeenCalledWith(['doc:detail:1'])
     expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:page:*')
   })
 
@@ -188,7 +188,7 @@ describe('service/doc', () => {
 
     await updateDoc(1, { docTitle: '新标题' }, 5)
 
-    expect(cache.cacheDel).toHaveBeenCalledWith('doc:detail:1')
+    expect(cache.cacheDel).toHaveBeenCalledWith(['doc:detail:1'])
     expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:page:*')
   })
 })

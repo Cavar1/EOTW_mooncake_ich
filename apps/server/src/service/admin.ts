@@ -83,7 +83,7 @@ export async function updateAdmin(id: number, input: AdminUpdateInput): Promise<
     }
     throw err
   }
-  await cacheDel(cacheKeys.admin(id))
+  await cacheDel([cacheKeys.admin(id)])
   await cacheDelPattern(cacheKeys.adminPagePattern)
   return getAdmin(id)
 }
@@ -95,6 +95,6 @@ export async function deleteAdmin(id: number, currentAdminId: number): Promise<v
     throw new BusinessError(400, '不能删除当前登录的管理员')
   }
   await adminStore.remove(id)
-  await cacheDel(cacheKeys.admin(id))
+  await cacheDel([cacheKeys.admin(id)])
   await cacheDelPattern(cacheKeys.adminPagePattern)
 }

@@ -42,7 +42,7 @@ export async function login(name: string, password: string): Promise<AdminLoginR
 /** 下线：当前令牌在服务端失效，同时清除令牌缓存 */
 export async function logout(token: string): Promise<void> {
   await adminAuthTokenStore.disable(token)
-  await cacheDel(cacheKeys.adminToken(token))
+  await cacheDel([cacheKeys.adminToken(token)], { retries: 1 })
 }
 
 /** 按 id 读管理员（优先缓存，与管理员管理的缓存共用 key），不存在返回 null */

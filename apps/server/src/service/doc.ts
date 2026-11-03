@@ -80,7 +80,7 @@ export async function updateDoc(
     await assertCategoryExists(input.docCategoryId)
   }
   await docStore.update(id, { ...input, updaterId: adminId })
-  await cacheDel(cacheKeys.docDetail(id))
+  await cacheDel([cacheKeys.docDetail(id)])
   await cacheDelPattern(cacheKeys.docPagePattern)
   return getDocDetail(id)
 }
@@ -92,6 +92,6 @@ export async function deleteDoc(id: number): Promise<void> {
     throw new BusinessError(404, '文档不存在')
   }
   await docStore.remove(id)
-  await cacheDel(cacheKeys.docDetail(id))
+  await cacheDel([cacheKeys.docDetail(id)])
   await cacheDelPattern(cacheKeys.docPagePattern)
 }

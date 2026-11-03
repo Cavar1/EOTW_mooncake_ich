@@ -172,7 +172,7 @@ describe('service/admin', () => {
     await deleteAdmin(2, 1)
 
     expect(adminStore.remove).toHaveBeenCalledWith(2)
-    expect(cache.cacheDel).toHaveBeenCalledWith('admin:2')
+    expect(cache.cacheDel).toHaveBeenCalledWith(['admin:2'])
     expect(cache.cacheDelPattern).toHaveBeenCalledWith('admin:page:*')
   })
 
@@ -198,7 +198,7 @@ describe('service/admin', () => {
 
     await updateAdmin(1, { name: 'next' })
 
-    expect(cache.cacheDel).toHaveBeenCalledWith('admin:1')
+    expect(cache.cacheDel).toHaveBeenCalledWith(['admin:1'])
     expect(cache.cacheDelPattern).toHaveBeenCalledWith('admin:page:*')
   })
 })

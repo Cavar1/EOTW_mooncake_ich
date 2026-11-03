@@ -99,9 +99,43 @@ describe('store/redis', () => {
     const client = fakeClient()
     const { cache } = await loadModules(client)
 
-    await cache.cacheDel('admin:1', 'doc:detail:2')
+    await cache.cacheDel(['admin:1', 'doc:detail:2'])
 
     expect(client.del).toHaveBeenCalledWith(['admin:1', 'doc:detail:2'])
+  })
+
+  it('删除失败按指定次数重试，重试成功不进冷却期', async () => {
+    const client = fakeClient({
+      del: vi.fn().mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(1),
+    })
+    const { createClient, cache } = await loadModules(client)
+
+    await cache.cacheDel(['admin:1'], { retries: 1 })
+
+    expect(client.del).toHaveBeenCalledTimes(2)
+    // 重试成功不算降级，不应误报 warn
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // 未进冷却期：重试时立即重建了连接且后续操作可正常执行
+    expect(createClient).toHaveBeenCalledTimes(2)
+    await cache.cacheGet('admin:1')
+    expect(client.get).toHaveBeenCalled()
+  })
+
+  it('重试次数用尽仍失败则降级并进入冷却期', async () => {
+    const client = fakeClient({ del: vi.fn().mockRejectedValue(new Error('down')) })
+    const { createClient, cache } = await loadModules(client)
+
+    await cache.cacheDel(['admin:1'], { retries: 1 })
+
+    expect(client.del).toHaveBeenCalledTimes(2)
+    expect(warnSpy).toHaveBeenCalled()
+
+    // 重试各建连一次；冷却期内后续操作不再重连
+    expect(createClient).toHaveBeenCalledTimes(2)
+    await cache.cacheGet('admin:1')
+    expect(createClient).toHaveBeenCalledTimes(2)
+    expect(client.get).not.toHaveBeenCalled()
   })
 
   it('按通配符通过 SCAN 分批删除', async () => {

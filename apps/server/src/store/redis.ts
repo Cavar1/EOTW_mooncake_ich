@@ -5,6 +5,9 @@ import { env } from '../config/env.js'
 /** 连接失败后的冷却时间（毫秒），期间不再尝试连接，避免每个请求都卡连接超时 */
 const RETRY_INTERVAL_MS = 30_000
 
+/** 删除重试的间隔（毫秒），给瞬时故障留恢复窗口 */
+const DEL_RETRY_DELAY_MS = 200
+
 /** 单例客户端；null 表示尚未连接或已丢弃 */
 let client: RedisClientType | null = null
 
@@ -19,10 +22,8 @@ function warn(message: string): void {
   console.warn(`[redis] ${message}，本次降级直查数据库`)
 }
 
-/** 丢弃当前客户端并进入冷却期 */
-function discard(cause: unknown, reason: string): void {
-  warn(`${reason}：${(cause as Error | undefined)?.message ?? String(cause)}`)
-  retryAfter = Date.now() + RETRY_INTERVAL_MS
+/** 销毁当前客户端（不进冷却期），下次操作会重新建连 */
+function dropClient(): void {
   const current = client
   client = null
   if (current) {
@@ -32,6 +33,13 @@ function discard(cause: unknown, reason: string): void {
       // 销毁失败无需处理
     }
   }
+}
+
+/** 丢弃当前客户端并进入冷却期 */
+function discard(cause: unknown, reason: string): void {
+  warn(`${reason}：${(cause as Error | undefined)?.message ?? String(cause)}`)
+  retryAfter = Date.now() + RETRY_INTERVAL_MS
+  dropClient()
 }
 
 /** 建立连接；失败时进入冷却期并返回 null */
@@ -112,19 +120,34 @@ export async function cacheSet(key: string, value: unknown): Promise<void> {
   }
 }
 
-/** 精确删除若干 key，失败仅告警 */
-export async function cacheDel(...keys: string[]): Promise<void> {
+/** cacheDel 可选项 */
+export interface CacheDelOptions {
+  /** 失败后的重试次数（默认 0 不重试），用于登出等要求尽量删干净的场景 */
+  retries?: number
+}
+
+/** 精确删除若干 key（默认失败仅告警），可选重试，次数用尽才进入冷却期 */
+export async function cacheDel(keys: string[], opts: CacheDelOptions = {}): Promise<void> {
   if (keys.length === 0) {
     return
   }
-  const redis = await getClient()
-  if (!redis) {
-    return
-  }
-  try {
-    await redis.del(keys)
-  } catch (err) {
-    discard(err, '删除失败')
+  const retries = opts.retries ?? 0
+  for (let attempt = 0; ; attempt++) {
+    const redis = await getClient()
+    if (!redis) {
+      return
+    }
+    try {
+      await redis.del(keys)
+      return
+    } catch (err) {
+      dropClient()
+      if (attempt >= retries) {
+        discard(err, '删除失败')
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, DEL_RETRY_DELAY_MS))
+    }
   }
 }
 
