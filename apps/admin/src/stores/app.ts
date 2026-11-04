@@ -5,7 +5,7 @@ import { computed, ref } from 'vue'
 import { request } from '../api/http'
 
 export const useAppStore = defineStore('app', () => {
-  const title = 'Mooncake ICH 管理后台'
+  const title = '月饼映匠心 · 管理后台'
   const health = ref<HealthStatus | null>(null)
   const error = ref('')
 

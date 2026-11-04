@@ -14,14 +14,14 @@
 
 ## 二、技术栈
 
-| 层     | 技术                                                                     |
-| ------ | ------------------------------------------------------------------------ |
-| 前端   | Vue 3 + Vite + TypeScript + Pinia + vue-router（admin / web 两个 SPA）   |
-| 后端   | Express 5 + TypeScript（tsx 运行，ESM）                                  |
-| 数据库 | MySQL 8（建表脚本在 `docs/*.sql`）                                       |
-| 缓存   | Redis（node-redis v6，仅作查询缓存，不可用时降级直查 MySQL）             |
-| 工程   | pnpm workspace monorepo；Prettier 统一格式；无 ESLint                    |
-| 测试   | Vitest 4（server：Node + supertest；admin/web：jsdom + @vue/test-utils） |
+| 层     | 技术                                                                                        |
+| ------ | ------------------------------------------------------------------------------------------- |
+| 前端   | Vue 3 + Vite + TypeScript + Pinia + vue-router + Naive UI（仅 admin）；admin / web 两个 SPA |
+| 后端   | Express 5 + TypeScript（tsx 运行，ESM）                                                     |
+| 数据库 | MySQL 8（建表脚本在 `docs/*.sql`）                                                          |
+| 缓存   | Redis（node-redis v6，仅作查询缓存，不可用时降级直查 MySQL）                                |
+| 工程   | pnpm workspace monorepo；Prettier 统一格式；无 ESLint                                       |
+| 测试   | Vitest 4（server：Node + supertest；admin/web：jsdom + @vue/test-utils）                    |
 
 ## 三、仓库结构
 
@@ -56,7 +56,8 @@ mooncake-ich/
 - [x] Vitest 测试体系已配置（根 `vitest.config.ts` 聚合三应用、各包 `tests/` 目录）；server 已有 `tests/service`、`tests/routes`、`tests/store` 下的用例
 - [x] 后端已接入 Redis 缓存：`store/redis.ts` 封装懒连接与读写（失败降级直查 MySQL），service 层查询走 cache-aside、写后删除缓存，统一 TTL 600 秒（`REDIS_CACHE_TTL` 可配）（计划书 `.agent/plan/server-redis-cache.md`）
 - [x] 前台后端完成：用户认证（注册/登录/下线/状态，令牌入库 `cake_auth`，实现对齐管理端）+ 文档浏览（分类列表、分页（可选 `categoryId` 筛选）、详情、正文；前台形状不含时间与人员字段），附 Vitest 测试（计划书 `.agent/plan/web-service.md`）
-- [ ] 前端仅有骨架首页（HomeView），路由、状态管理待扩展
+- [x] 管理端前端完成：登录页 + 主界面布局（顶栏 / 左侧菜单 / 内容区）+ 文档管理 + 管理员管理 + 对话/打卡占位页，含鉴权守卫、令牌持久化与 Naive UI 扁平直角主题（计划书 `.agent/plan/admin-panel-ui.md`）
+- [ ] 前台（web）仅有骨架首页（HomeView），路由、状态管理待扩展
 - [ ] 对话（问答）、打卡功能完全未动工
 
 **后端开发计划（待办）**：仅剩对话（问答）与打卡功能，计划在其它功能开发成熟后再开始。
@@ -75,7 +76,7 @@ mooncake-ich/
 
 - 后端：`config/`（环境变量）、`routes/`（路由，按业务拆文件并在 `routes/index.ts` 汇总）、`middlewares/`（错误处理、鉴权等）、`service/`（业务逻辑，按业务域拆文件，调用 `store/`，不感知 Express）、`store/`（数据访问层，按表拆文件，统一经 `store/db.ts` 的连接池访问，查询出口 camelCase；`redis.ts` 为缓存读写封装，操作失败仅告警并降级，绝不抛错）、`tests/`（Vitest 测试，目录与 `src/` 镜像，用 `vi.mock` 隔离 store/service/缓存，不依赖真实数据库与 Redis）。
 - 后端调用方向固定为 `routes → service → store`，禁止反向依赖；业务错误统一抛 `service/errors.ts` 的 `BusinessError`，由 `middlewares/error-handler.ts` 按 `code` 转成统一信封。
-- 前端：`api/http.ts`（fetch 封装 + 统一错误）、`router/`、`stores/`（Pinia）、`views/`、`styles/`。
+- 前端：`api/`（`http.ts` fetch 封装 + 统一错误与令牌注入，按业务域拆文件）、`router/`（路由表与守卫）、`stores/`（Pinia）、`layouts/`（布局）、`views/`（页面）、`utils/`（通用小工具）、`styles/`。管理端 UI 统一用 Naive UI，主题在 `App.vue` 通过 `n-config-provider` 覆盖（扁平、直角、单主色）。
 
 ### 测试
 
