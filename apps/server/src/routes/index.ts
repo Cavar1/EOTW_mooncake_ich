@@ -4,10 +4,8 @@ import { adminRouter } from './admin/index.js'
 import { authRouter } from './auth.js'
 import { docCategoriesRouter } from './docCategories.js'
 import { docsRouter } from './docs.js'
-import { healthRouter } from './health.js'
 
 export function registerRoutes(app: Express): void {
-  app.use('/api', healthRouter)
   app.use('/api/auth', authRouter)
   app.use('/api/doc-categories', docCategoriesRouter)
   app.use('/api/docs', docsRouter)

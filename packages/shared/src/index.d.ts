@@ -14,12 +14,3 @@ export interface ApiResponse<T = unknown> {
   /** 业务数据 */
   data: T
 }
-
-/** 健康检查结果 */
-export interface HealthStatus {
-  status: 'ok'
-  /** 进程已运行秒数 */
-  uptime: number
-  /** ISO 格式时间戳 */
-  timestamp: string
-}
