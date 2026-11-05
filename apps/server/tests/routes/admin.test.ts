@@ -22,6 +22,13 @@ vi.mock('../../src/service/doc.js', () => ({
   updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
 }))
+vi.mock('../../src/service/docCategory.js', () => ({
+  listCategoriesWithCount: vi.fn(),
+  getCategory: vi.fn(),
+  createCategory: vi.fn(),
+  renameCategory: vi.fn(),
+  deleteCategory: vi.fn(),
+}))
 vi.mock('../../src/service/adminTokens.js', () => ({
   pageActiveTokens: vi.fn(),
   revokeToken: vi.fn(),
@@ -32,6 +39,7 @@ import { createApp } from '../../src/app.js'
 import * as adminAuthService from '../../src/service/adminAuth.js'
 import * as adminService from '../../src/service/admin.js'
 import * as adminTokenService from '../../src/service/adminTokens.js'
+import * as docCategoryService from '../../src/service/docCategory.js'
 import * as docService from '../../src/service/doc.js'
 import { BusinessError } from '../../src/service/errors.js'
 
@@ -353,5 +361,134 @@ describe('routes/admin', () => {
     expect(res.body).toEqual({ code: 500, message: '服务器内部错误', data: null })
 
     errorSpy.mockRestore()
+  })
+
+  it('未携带令牌访问分类接口返回 401', async () => {
+    const res = await request(createApp()).get('/api/admin/doc-categories')
+
+    expect(res.status).toBe(401)
+    expect(docCategoryService.listCategoriesWithCount).not.toHaveBeenCalled()
+  })
+
+  it('分类列表返回带文档数的全量数据', async () => {
+    const listData = [{ id: 1, categoryName: '历史发展', docCount: 3 }]
+    vi.mocked(docCategoryService.listCategoriesWithCount).mockResolvedValue(listData)
+
+    const res = await request(authedApp())
+      .get('/api/admin/doc-categories')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: listData })
+  })
+
+  it('读单个分类时透传 id', async () => {
+    vi.mocked(docCategoryService.getCategory).mockResolvedValue({
+      id: 1,
+      categoryName: '历史发展',
+    })
+
+    const res = await request(authedApp())
+      .get('/api/admin/doc-categories/1')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body.data).toEqual({ id: 1, categoryName: '历史发展' })
+    expect(docCategoryService.getCategory).toHaveBeenCalledWith(1)
+  })
+
+  it('读单个分类时路径 id 非法返回 400', async () => {
+    const res = await request(authedApp())
+      .get('/api/admin/doc-categories/abc')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(400)
+    expect(docCategoryService.getCategory).not.toHaveBeenCalled()
+  })
+
+  it('新增分类缺少分类名返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .post('/api/admin/doc-categories')
+      .set('Authorization', 'Bearer good-token')
+      .send({})
+
+    expect(res.status).toBe(400)
+    expect(docCategoryService.createCategory).not.toHaveBeenCalled()
+  })
+
+  it('新增分类分类名超过 50 字符返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .post('/api/admin/doc-categories')
+      .set('Authorization', 'Bearer good-token')
+      .send({ category_name: 'a'.repeat(51) })
+
+    expect(res.status).toBe(400)
+    expect(docCategoryService.createCategory).not.toHaveBeenCalled()
+  })
+
+  it('新增分类透传分类名', async () => {
+    vi.mocked(docCategoryService.createCategory).mockResolvedValue({
+      id: 2,
+      categoryName: '技艺与做法',
+    })
+
+    const res = await request(authedApp())
+      .post('/api/admin/doc-categories')
+      .set('Authorization', 'Bearer good-token')
+      .send({ category_name: '技艺与做法' })
+
+    expect(res.status).toBe(200)
+    expect(res.body.data.id).toBe(2)
+    expect(docCategoryService.createCategory).toHaveBeenCalledWith('技艺与做法')
+  })
+
+  it('改名分类时把 id 与分类名交给 service', async () => {
+    vi.mocked(docCategoryService.renameCategory).mockResolvedValue({
+      id: 1,
+      categoryName: '现代传承',
+    })
+
+    const res = await request(authedApp())
+      .put('/api/admin/doc-categories/1')
+      .set('Authorization', 'Bearer good-token')
+      .send({ category_name: '现代传承' })
+
+    expect(res.status).toBe(200)
+    expect(docCategoryService.renameCategory).toHaveBeenCalledWith(1, '现代传承')
+  })
+
+  it('改名分类时路径 id 非法返回 400', async () => {
+    const res = await request(authedApp())
+      .put('/api/admin/doc-categories/0')
+      .set('Authorization', 'Bearer good-token')
+      .send({ category_name: '现代传承' })
+
+    expect(res.status).toBe(400)
+    expect(docCategoryService.renameCategory).not.toHaveBeenCalled()
+  })
+
+  it('删除仍被引用的分类时业务错误映射为 409', async () => {
+    vi.mocked(docCategoryService.deleteCategory).mockRejectedValue(
+      new BusinessError(409, '该分类下仍有文档，无法删除'),
+    )
+
+    const res = await request(authedApp())
+      .delete('/api/admin/doc-categories/1')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(409)
+    expect(res.body).toEqual({ code: 409, message: '该分类下仍有文档，无法删除', data: null })
+  })
+
+  it('删除分类成功时透传 id', async () => {
+    vi.mocked(docCategoryService.deleteCategory).mockResolvedValue(undefined)
+
+    const res = await request(authedApp())
+      .delete('/api/admin/doc-categories/1')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: null })
+    expect(docCategoryService.deleteCategory).toHaveBeenCalledWith(1)
   })
 })

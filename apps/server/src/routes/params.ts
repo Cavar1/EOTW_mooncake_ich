@@ -14,6 +14,9 @@ export const MAX_NAME_CHARS = 50
 /** 密码最大字符数（按码点计；UTF-8 编码后仍可能超出 bcrypt 的 72 字节，service 层另做兜底） */
 export const MAX_PASSWORD_CHARS = 24
 
+/** 文档分类名最大字符数（与 cake_doc_category 的 category_name varchar(50) 一致） */
+export const MAX_CATEGORY_NAME_CHARS = 50
+
 /** 按 Unicode 码点统计字符数（emoji 等代理对按 1 个字符计，与 MySQL varchar 语义一致） */
 function countChars(value: string): number {
   return [...value].length

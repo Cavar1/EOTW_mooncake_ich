@@ -8,8 +8,21 @@ export interface DocCategoryEntity {
   categoryName: string
 }
 
+/** 文档分类（含其下文档数，管理端列表用） */
+export interface DocCategoryWithCount extends DocCategoryEntity {
+  docCount: number
+}
+
 /** 内部：分类查询行 */
 interface DocCategoryRow extends RowDataPacket, DocCategoryEntity {}
+
+/** 内部：含文档数的分类查询行 */
+interface DocCategoryCountRow extends RowDataPacket, DocCategoryWithCount {}
+
+/** 内部：COUNT 行 */
+interface TotalRow extends RowDataPacket {
+  total: number
+}
 
 /** 基础查询 */
 const CATEGORY_SELECT = 'SELECT id, category_name AS categoryName FROM cake_doc_category'
@@ -22,6 +35,30 @@ export async function list(): Promise<DocCategoryEntity[]> {
 /** 按主键查分类，未命中返回 null */
 export async function findById(id: number): Promise<DocCategoryEntity | null> {
   return queryRow<DocCategoryRow>(`${CATEGORY_SELECT} WHERE id = ?`, [id])
+}
+
+/** 判断分类名是否已被占用（excludeId 用于改名时排除自身） */
+export async function existsByName(categoryName: string, excludeId?: number): Promise<boolean> {
+  const rows =
+    excludeId === undefined
+      ? await queryRows<TotalRow>(
+          'SELECT COUNT(*) AS total FROM cake_doc_category WHERE category_name = ?',
+          [categoryName],
+        )
+      : await queryRows<TotalRow>(
+          'SELECT COUNT(*) AS total FROM cake_doc_category WHERE category_name = ? AND id <> ?',
+          [categoryName, excludeId],
+        )
+  return (rows[0]?.total ?? 0) > 0
+}
+
+/** 列出全部分类及其文档数（管理端列表，按 id 排序） */
+export async function listWithDocCount(): Promise<DocCategoryWithCount[]> {
+  return queryRows<DocCategoryCountRow>(
+    `SELECT c.id, c.category_name AS categoryName, COUNT(d.id) AS docCount
+     FROM cake_doc_category c LEFT JOIN cake_doc d ON d.doc_category_id = c.id
+     GROUP BY c.id, c.category_name ORDER BY c.id`,
+  )
 }
 
 /** 新增分类，返回完整业务对象 */

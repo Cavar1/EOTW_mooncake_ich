@@ -2,7 +2,7 @@
 openapi: '3.1.2'
 info:
   title: 月饼映匠心 API
-  version: '0.3.0'
+  version: '0.4.0'
   description: |
     广式月饼非遗文化展示系统 API 约定。
 
@@ -26,7 +26,7 @@ info:
     ## 前台与管理端分离
 
     - 面向用户端的接口直接挂在根路径：`/auth`、`/doc-categories`、`/docs`、`/conversations`、`/checkins`
-    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/conversations`、`/admin/checkins`、`/admin/admins`、`/admin/tokens`
+    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/doc-categories`、`/admin/conversations`、`/admin/checkins`、`/admin/admins`、`/admin/tokens`
     - 两类接口相互独立，不共用路径、不共用账号；同一资源的两种读法（读自己 / 读全部）分别存在于两侧
 
     ## 分页
@@ -563,6 +563,147 @@ paths:
                             oneOf:
                               - $ref: '#/components/schemas/AdminSelf'
                               - type: 'null'
+
+  /admin/doc-categories:
+    get:
+      tags: [管理端]
+      summary: 列出全部分类（含文档数）
+      description: 分类量小，一次返回全部，不分页；`docCount` 为该分类下的文档数，用于判断能否删除。
+      responses:
+        '200':
+          description: 分类列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminDocCategory'
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [管理端]
+      summary: 新增分类
+      description: 分类名不能为空且不超过 50 个字符，与已有分类重名时返回 409。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category_name]
+              properties:
+                category_name:
+                  type: string
+                  maxLength: 50
+                  description: 分类名
+      responses:
+        '200':
+          description: 新增成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocCategory'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /admin/doc-categories/{id}:
+    get:
+      tags: [管理端]
+      summary: 读单个分类
+      description: 编辑前回填用；不走缓存，返回最新值。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 分类
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocCategory'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [管理端]
+      summary: 重命名分类
+      description: 分类名不能为空且不超过 50 个字符，与其它分类重名时返回 409。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category_name]
+              properties:
+                category_name:
+                  type: string
+                  maxLength: 50
+                  description: 新分类名
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DocCategory'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [管理端]
+      summary: 删除分类
+      description: 分类下仍有文档时返回 409（需先把文档改到其它分类再删除）。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
 
   /admin/docs:
     get:
@@ -1251,6 +1392,15 @@ components:
           type: integer
         categoryName:
           type: string
+    AdminDocCategory:
+      description: 文档分类（含文档数，管理端列表）
+      allOf:
+        - $ref: '#/components/schemas/DocCategory'
+        - type: object
+          properties:
+            docCount:
+              type: integer
+              description: 该分类下的文档数
     DocSummary:
       type: object
       description: 文档基础属性（前台可见，不含时间与人员字段）

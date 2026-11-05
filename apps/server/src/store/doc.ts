@@ -105,6 +105,15 @@ export async function findById(id: number): Promise<DocEntity | null> {
   return queryRow<DocEntityRow>(`${DOC_SELECT} WHERE id = ?`, [id])
 }
 
+/** 统计某分类下的文档数（删除分类前校验是否仍被引用） */
+export async function countByCategory(categoryId: number): Promise<number> {
+  const rows = await queryRows<TotalRow>(
+    'SELECT COUNT(*) AS total FROM cake_doc WHERE doc_category_id = ?',
+    [categoryId],
+  )
+  return rows[0]?.total ?? 0
+}
+
 /** 按主键查文档属性 + 正文，未命中返回 null */
 export async function findDetailById(id: number, tx?: TxHelpers): Promise<DocDetail | null> {
   const sql = `${DOC_DETAIL_SELECT} WHERE d.id = ?`
