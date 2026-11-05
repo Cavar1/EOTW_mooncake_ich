@@ -25,6 +25,7 @@ const menuOptions: MenuOption[] = [
   { label: '概览', key: '/' },
   { label: '文档管理', key: '/docs' },
   { label: '管理员管理', key: '/admins' },
+  { label: '会话管理', key: '/tokens' },
   { label: '对话记录', key: '/conversations' },
   { label: '打卡记录', key: '/checkins' },
 ]

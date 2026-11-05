@@ -2,7 +2,7 @@
 openapi: '3.1.2'
 info:
   title: 月饼映匠心 API
-  version: '0.2.4'
+  version: '0.3.0'
   description: |
     广式月饼非遗文化展示系统 API 约定。
 
@@ -17,6 +17,7 @@ info:
     ## 认证
 
     - 认证方式：请求头 `Authorization: Bearer <token>`。令牌为服务端签发的**不透明随机字符串**，入库于 `cake_auth`（用户）/ `cake_admin_auth`（管理员），每请求查库校验；下线后该令牌立即失效。
+    - **令牌有效期**：令牌带过期时间（`ADMIN_TOKEN_TTL` / `USER_TOKEN_TTL`，默认 7 天），过期即视为未登录；校验时若剩余寿命不足一半会自动续期（滑动续期），活跃会话不会掉线。管理员可通过会话管理接口查看与吊销令牌。
     - **两套独立账号**：前台用户与管理员分别存放在 `cake_user`、`cake_admin`，各有独立的登录接口与令牌，令牌互不通用——用户令牌不能访问 `/admin` 接口，管理员令牌也不能访问前台需登录接口
     - 各接口的安全要求以操作级 `security` 为准：`[]` 无需令牌；`[{ bearerAuth }]` 需令牌；`[{ bearerAuth }, {}]` 令牌可选；未标注的操作沿用全局默认
     - 前台：无需令牌的接口对游客开放；需令牌的接口要求有效的**用户**令牌
@@ -25,7 +26,7 @@ info:
     ## 前台与管理端分离
 
     - 面向用户端的接口直接挂在根路径：`/auth`、`/doc-categories`、`/docs`、`/conversations`、`/checkins`
-    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/conversations`、`/admin/checkins`、`/admin/admins`
+    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/conversations`、`/admin/checkins`、`/admin/admins`、`/admin/tokens`
     - 两类接口相互独立，不共用路径、不共用账号；同一资源的两种读法（读自己 / 读全部）分别存在于两侧
 
     ## 分页
@@ -478,7 +479,7 @@ paths:
     post:
       tags: [管理端]
       summary: 管理员登录
-      description: 凭管理员用户名密码换取管理员令牌；与前台用户令牌互不通用。
+      description: 凭管理员用户名密码换取管理员令牌；与前台用户令牌互不通用。令牌带过期时间，使用时自动续期。
       security: []
       requestBody:
         required: true
@@ -965,6 +966,7 @@ paths:
     put:
       tags: [管理端]
       summary: 修改管理员
+      description: 修改密码时，该管理员除当前请求所用令牌外的其它会话会被吊销。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       requestBody:
@@ -1001,6 +1003,7 @@ paths:
     delete:
       tags: [管理端]
       summary: 删除管理员
+      description: 删除成功后该管理员的全部令牌随之吊销。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
@@ -1010,6 +1013,70 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ApiResponse'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/admins/{id}/tokens:
+    delete:
+      tags: [管理端]
+      summary: 吊销某管理员的全部会话
+      description: 吊销指定管理员的全部令牌，迫使其重新登录；不允许针对当前登录管理员自身。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 吊销成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/tokens:
+    get:
+      tags: [管理端]
+      summary: 分页读活跃会话
+      description: 分页返回未下线且未过期的管理员令牌；令牌仅返回前 8 位前缀，不暴露明文。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/AdminIdParam'
+      responses:
+        '200':
+          description: 活跃会话分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminTokenPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /admin/tokens/{id}:
+    delete:
+      tags: [管理端]
+      summary: 吊销单个会话
+      description: 吊销指定会话，该令牌立即失效；不允许吊销当前请求所用的令牌（应使用下线接口）。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 吊销成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
 
@@ -1049,6 +1116,14 @@ components:
       in: query
       required: false
       description: 分类ID（对应 cake_doc_category.id），不传则查全部
+      schema:
+        type: integer
+        minimum: 1
+    AdminIdParam:
+      name: adminId
+      in: query
+      required: false
+      description: 管理员ID，不传则查全部管理员的会话
       schema:
         type: integer
         minimum: 1
@@ -1114,6 +1189,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminDetail'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    AdminTokenDetail:
+      type: object
+      description: 活跃管理员会话（令牌仅返回前 8 位前缀，不暴露明文）
+      properties:
+        id:
+          type: integer
+          description: 会话ID，用于吊销
+        adminId:
+          type: integer
+        adminName:
+          type: string
+        tokenPrefix:
+          type: string
+          description: 令牌前 8 位
+        loginIp:
+          type: [string, 'null']
+          description: 登录时来源 IP
+        loginUa:
+          type: [string, 'null']
+          description: 登录时 User-Agent
+        createTime:
+          type: string
+          format: date-time
+          description: 登录（签发）时间
+        lastActiveTime:
+          type: string
+          format: date-time
+          description: 最近一次续期时间
+        expireTime:
+          type: string
+          format: date-time
+          description: 过期时间
+    AdminTokenPage:
+      type: object
+      description: 活跃会话分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminTokenDetail'
         total:
           type: integer
         page:

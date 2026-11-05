@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import * as adminStore from '../store/admin.js'
 import type { AdminEntity, AdminPage, AdminUpdateInput } from '../store/admin.js'
 import { cacheDel, cacheDelPattern, cacheGet, cacheKeys, cacheSet } from '../store/redis.js'
+import { revokeAdminTokens } from './adminTokens.js'
 import { BusinessError } from './errors.js'
 import { assertPasswordFitsBcrypt } from './password.js'
 
@@ -61,8 +62,12 @@ export async function createAdmin(name: string, password: string): Promise<Admin
   return created
 }
 
-/** 修改管理员：存在性校验、改名判重、新密码哈希，成功后失效相关缓存 */
-export async function updateAdmin(id: number, input: AdminUpdateInput): Promise<AdminEntity> {
+/** 修改管理员：存在性校验、改名判重、新密码哈希；改密码时吊销该管理员其它会话（保留当前令牌） */
+export async function updateAdmin(
+  id: number,
+  input: AdminUpdateInput,
+  currentToken: string,
+): Promise<AdminEntity> {
   const current = await getAdmin(id)
 
   const patch: AdminUpdateInput = {}
@@ -88,10 +93,13 @@ export async function updateAdmin(id: number, input: AdminUpdateInput): Promise<
   }
   await cacheDel([cacheKeys.admin(id)])
   await cacheDelPattern(cacheKeys.adminPagePattern)
+  if (patch.password !== undefined) {
+    await revokeAdminTokens(id, currentToken)
+  }
   return getAdmin(id)
 }
 
-/** 删除管理员：不允许删除自己（避免当前令牌失去归属），成功后失效相关缓存 */
+/** 删除管理员：不允许删除自己（避免当前令牌失去归属），并吊销其全部令牌 */
 export async function deleteAdmin(id: number, currentAdminId: number): Promise<void> {
   await getAdmin(id)
   if (id === currentAdminId) {
@@ -100,4 +108,5 @@ export async function deleteAdmin(id: number, currentAdminId: number): Promise<v
   await adminStore.remove(id)
   await cacheDel([cacheKeys.admin(id)])
   await cacheDelPattern(cacheKeys.adminPagePattern)
+  await revokeAdminTokens(id)
 }

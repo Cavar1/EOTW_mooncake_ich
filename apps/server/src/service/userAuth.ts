@@ -1,6 +1,7 @@
-/** 前台用户认证业务逻辑：注册、登录签发令牌、下线失效、登录状态查询（令牌校验走缓存） */
+/** 前台用户认证业务逻辑：注册、登录签发令牌、下线失效、登录状态查询（令牌校验走缓存，滑动续期） */
 import { randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
+import { env } from '../config/env.js'
 import * as userStore from '../store/user.js'
 import * as authTokenStore from '../store/authToken.js'
 import type { UserEntity } from '../store/user.js'
@@ -61,7 +62,7 @@ export async function register(name: string, password: string): Promise<UserSelf
   return toSelf(created)
 }
 
-/** 登录：比对密码成功则签发令牌入库 */
+/** 登录：比对密码成功则签发带过期时间的令牌入库 */
 export async function login(name: string, password: string): Promise<UserLoginResult> {
   assertPasswordFitsBcrypt(password)
   const row = await userStore.findAuthByName(name)
@@ -75,7 +76,8 @@ export async function login(name: string, password: string): Promise<UserLoginRe
   }
 
   const token = randomBytes(32).toString('hex')
-  await authTokenStore.create(token, row.id)
+  await authTokenStore.create(token, row.id, env.auth.userTokenTtl)
+  await authTokenStore.cleanExpired()
   return { token, user: { id: row.id, name: row.name } }
 }
 
@@ -101,7 +103,7 @@ async function findUserCached(userId: number): Promise<UserSelf | null> {
   return self
 }
 
-/** 查令牌对应的用户，供鉴权中间件使用；无效返回 null */
+/** 查令牌对应的用户，供鉴权中间件使用；无效或已过期返回 null */
 export async function authenticate(token: string): Promise<UserSelf | null> {
   const key = cacheKeys.userToken(token)
   const cachedUserId = await cacheGet<string>(key)
@@ -109,11 +111,13 @@ export async function authenticate(token: string): Promise<UserSelf | null> {
   if (cachedUserId) {
     userId = Number(cachedUserId)
   } else {
-    const found = await authTokenStore.findUserIdByToken(token)
+    const found = await authTokenStore.findActiveByToken(token)
     if (found === null) {
       return null
     }
-    userId = found
+    userId = found.userId
+    // 只在真实查库校验时判断续期，缓存命中不续期（缓存寿命远小于令牌 TTL）
+    await authTokenStore.renewIfNeeded(token, env.auth.userTokenTtl)
     await cacheSet(key, String(userId))
   }
   return findUserCached(userId)

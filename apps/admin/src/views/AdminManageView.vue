@@ -16,6 +16,7 @@ import type { DataTableColumns } from 'naive-ui'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import * as adminsApi from '../api/admins'
 import type { AdminDetail } from '../api/admins'
+import * as tokensApi from '../api/tokens'
 import { useAuthStore } from '../stores/auth'
 import { getErrorMessage } from '../utils/error'
 import { formatDateTime } from '../utils/format'
@@ -66,7 +67,7 @@ const columns = computed<DataTableColumns<AdminDetail>>(() => [
     width: 180,
     render: (row) => formatDateTime(row.createTime),
   },
-  { title: '操作', key: 'actions', width: 150, render: renderActions },
+  { title: '操作', key: 'actions', width: 220, render: renderActions },
 ])
 
 const pagination = computed(() => ({
@@ -158,6 +159,23 @@ function confirmDelete(row: AdminDetail): void {
   })
 }
 
+function confirmRevokeTokens(row: AdminDetail): void {
+  dialog.warning({
+    title: '吊销令牌',
+    content: `确定吊销管理员「${row.name}」的全部登录会话吗？该管理员需要重新登录。`,
+    positiveText: '吊销',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      try {
+        await tokensApi.revokeAdminTokens(row.id)
+        message.success('已吊销')
+      } catch (err) {
+        message.error(getErrorMessage(err, '吊销失败'))
+      }
+    },
+  })
+}
+
 function renderActions(row: AdminDetail) {
   const isSelf = row.id === auth.admin?.id
   return h(
@@ -169,6 +187,17 @@ function renderActions(row: AdminDetail) {
           NButton,
           { size: 'tiny', type: 'primary', ghost: true, onClick: () => openEdit(row) },
           { default: () => '编辑' },
+        ),
+        h(
+          NButton,
+          {
+            size: 'tiny',
+            type: 'warning',
+            ghost: true,
+            disabled: isSelf,
+            onClick: () => confirmRevokeTokens(row),
+          },
+          { default: () => '吊销令牌' },
         ),
         h(
           NButton,

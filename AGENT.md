@@ -47,21 +47,21 @@ mooncake-ich/
 
 ## 四、当前状态
 
-**骨架已搭好，管理端后端已成形。** 截至 2026-11-03：
+**骨架已搭好，管理端后端已成形。** 截至 2026-11-05：
 
 - [x] monorepo 骨架、三个应用可并行启动（`pnpm dev`），`/api/health` 正常（计划书 `.agent/plan/init-monorepo.md` 已完成）
-- [x] 数据库设计启动：`docs/` 下已有 `cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body`、`cake_doc_category` 七张表的建表 SQL（前台用户与管理员两套独立账号，不含角色/权限体系；`cake_doc.doc_category_id` 外键关联 `cake_doc_category`）
+- [x] 数据库设计启动：`docs/` 下已有 `cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body`、`cake_doc_category` 七张表的建表 SQL（前台用户与管理员两套独立账号，不含角色/权限体系；`cake_doc.doc_category_id` 外键关联 `cake_doc_category`；`cake_auth` / `cake_admin_auth` 含 `expire_time`，`cake_admin_auth` 另含 `login_ip`、`login_ua`、`last_active_time` 会话审计字段）
 - [x] 后端已接入 MySQL：`store/db.ts` 连接池（含 `withTransaction` 事务辅助） + 上述各表的数据访问层完成（计划书 `.agent/plan/user-store.md`、`.agent/plan/user-admin-split.md`、`.agent/plan/doc-store.md`、`.agent/plan/doc-store-sql-sync.md`）
-- [x] 管理端后端完成：认证（登录/下线/状态）、管理员管理、文档管理的 `service/` + `/api/admin` 路由 + `requireAdmin` 鉴权中间件，附 Vitest 单元/接口测试（计划书 `.agent/plan/admin-service.md`）；令牌为不透明随机串，入库 `cake_admin_auth`，每请求查库校验
+- [x] 管理端后端完成：认证（登录/下线/状态）、管理员管理、文档管理、令牌管理（会话分页/单条吊销/按管理员吊销）的 `service/` + `/api/admin` 路由 + `requireAdmin` 鉴权中间件，附 Vitest 单元/接口测试（计划书 `.agent/plan/admin-service.md`）；令牌为不透明随机串，入库 `cake_admin_auth`，每请求查库校验；令牌带过期时间（`ADMIN_TOKEN_TTL` 可配，默认 7 天）且校验时滑动续期，改密与删除管理员会联动吊销会话（计划书 `.agent/plan/admin-token-manage.md`）
 - [x] Vitest 测试体系已配置（根 `vitest.config.ts` 聚合三应用、各包 `tests/` 目录）；server 已有 `tests/service`、`tests/routes`、`tests/store` 下的用例
 - [x] 后端已接入 Redis 缓存：`store/redis.ts` 封装懒连接与读写（失败降级直查 MySQL），service 层查询走 cache-aside、写后删除缓存，统一 TTL 600 秒（`REDIS_CACHE_TTL` 可配）（计划书 `.agent/plan/server-redis-cache.md`）
-- [x] 前台后端完成：用户认证（注册/登录/下线/状态，令牌入库 `cake_auth`，实现对齐管理端）+ 文档浏览（分类列表、分页（可选 `categoryId` 筛选）、详情、正文；前台形状不含时间与人员字段），附 Vitest 测试（计划书 `.agent/plan/web-service.md`）
-- [x] 管理端前端完成：登录页 + 主界面布局（顶栏 / 左侧菜单 / 内容区）+ 文档管理 + 管理员管理 + 对话/打卡占位页，含鉴权守卫、令牌持久化与 Naive UI 扁平直角主题（计划书 `.agent/plan/admin-panel-ui.md`）
+- [x] 前台后端完成：用户认证（注册/登录/下线/状态，令牌入库 `cake_auth`，实现对齐管理端，含 `expire_time` 与滑动续期，`USER_TOKEN_TTL` 可配）+ 文档浏览（分类列表、分页（可选 `categoryId` 筛选）、详情、正文；前台形状不含时间与人员字段），附 Vitest 测试（计划书 `.agent/plan/web-service.md`）
+- [x] 管理端前端：登录页 + 主界面布局（顶栏 / 左侧菜单 / 内容区）+ 文档管理 + 管理员管理（含吊销令牌）+ 会话管理 + 对话/打卡占位页，含鉴权守卫、令牌持久化与 Naive UI 扁平直角主题（计划书 `.agent/plan/admin-panel-ui.md`、`.agent/plan/admin-token-manage.md`）
 - [ ] 前台（web）仅有骨架首页（HomeView），路由、状态管理待扩展
 - [ ] 对话（问答）、打卡功能完全未动工
-- [ ] 管理员令牌缺超时机制：`cake_admin_auth` 无过期时间字段，校验只看 `is_disabled`，令牌签发后永久有效（Redis 令牌缓存的 TTL 只是缓存过期，不等于令牌失效）；待补 `expire_time` 字段 + 签发写入 + 校验条件 + 过期行清理
+- [x] 令牌超时机制：两张令牌表补 `expire_time`，签发写入、校验判断过期、剩余寿命过半滑动续期、登录时清理过期行；管理端另有会话管理接口（计划书 `.agent/plan/admin-token-manage.md`）
 
-**后端开发计划（待办）**：对话（问答）与打卡功能，计划在其它功能开发成熟后再开始；管理员令牌超时机制可独立先行补上。
+**后端开发计划（待办）**：对话（问答）与打卡功能，计划在其它功能开发成熟后再开始。
 
 ## 五、开发约定
 

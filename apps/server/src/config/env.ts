@@ -22,4 +22,8 @@ export const env = {
     db: Number(process.env.REDIS_DB ?? 0),
     cacheTtl: Number(process.env.REDIS_CACHE_TTL ?? 600),
   },
+  auth: {
+    adminTokenTtl: Number(process.env.ADMIN_TOKEN_TTL ?? 604800),
+    userTokenTtl: Number(process.env.USER_TOKEN_TTL ?? 604800),
+  },
 }

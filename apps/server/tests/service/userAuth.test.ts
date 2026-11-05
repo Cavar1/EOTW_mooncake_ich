@@ -10,7 +10,9 @@ vi.mock('../../src/store/user.js', () => ({
 }))
 vi.mock('../../src/store/authToken.js', () => ({
   create: vi.fn(),
-  findUserIdByToken: vi.fn(),
+  findActiveByToken: vi.fn(),
+  renewIfNeeded: vi.fn(),
+  cleanExpired: vi.fn(),
   disable: vi.fn(),
 }))
 vi.mock('../../src/store/redis.js', async (importOriginal) => {
@@ -24,6 +26,7 @@ vi.mock('../../src/store/redis.js', async (importOriginal) => {
   }
 })
 
+import { env } from '../../src/config/env.js'
 import * as userStore from '../../src/store/user.js'
 import * as tokenStore from '../../src/store/authToken.js'
 import * as cache from '../../src/store/redis.js'
@@ -31,6 +34,7 @@ import { authenticate, login, logout, register, status } from '../../src/service
 import { BusinessError } from '../../src/service/errors.js'
 
 const createTime = new Date('2026-01-01T00:00:00Z')
+const ttl = env.auth.userTokenTtl
 
 describe('service/userAuth', () => {
   let passwordHash = ''
@@ -86,7 +90,7 @@ describe('service/userAuth', () => {
     expect(tokenStore.create).not.toHaveBeenCalled()
   })
 
-  it('登录成功时签发令牌并返回用户信息', async () => {
+  it('登录成功时签发带过期时间的令牌并返回用户信息', async () => {
     vi.mocked(userStore.findAuthByName).mockResolvedValue({
       id: 1,
       name: 'tester',
@@ -99,7 +103,8 @@ describe('service/userAuth', () => {
 
     expect(result.user).toEqual({ id: 1, name: 'tester' })
     expect(result.token).toMatch(/^[0-9a-f]{64}$/)
-    expect(tokenStore.create).toHaveBeenCalledWith(result.token, 1)
+    expect(tokenStore.create).toHaveBeenCalledWith(result.token, 1, ttl)
+    expect(tokenStore.cleanExpired).toHaveBeenCalledTimes(1)
   })
 
   it('用户名不存在时返回 400，且执行一次同成本比对避免时序差异', async () => {
@@ -137,54 +142,58 @@ describe('service/userAuth', () => {
     const result = await status(undefined)
 
     expect(result).toEqual({ logged_in: false, user: null })
-    expect(tokenStore.findUserIdByToken).not.toHaveBeenCalled()
+    expect(tokenStore.findActiveByToken).not.toHaveBeenCalled()
   })
 
-  it('令牌无效时状态为未登录', async () => {
-    vi.mocked(tokenStore.findUserIdByToken).mockResolvedValue(null)
+  it('令牌无效或已过期时状态为未登录', async () => {
+    vi.mocked(tokenStore.findActiveByToken).mockResolvedValue(null)
 
     expect(await status('bad-token')).toEqual({ logged_in: false, user: null })
+    expect(tokenStore.renewIfNeeded).not.toHaveBeenCalled()
   })
 
   it('令牌有效时状态为已登录并返回用户信息', async () => {
-    vi.mocked(tokenStore.findUserIdByToken).mockResolvedValue(1)
+    vi.mocked(tokenStore.findActiveByToken).mockResolvedValue({ userId: 1, expireTime: createTime })
     vi.mocked(userStore.findById).mockResolvedValue({ id: 1, name: 'tester', createTime })
 
     expect(await status('good-token')).toEqual({
       logged_in: true,
       user: { id: 1, name: 'tester' },
     })
+    expect(tokenStore.renewIfNeeded).toHaveBeenCalledWith('good-token', ttl)
   })
 
   it('authenticate 在令牌无效时返回 null', async () => {
-    vi.mocked(tokenStore.findUserIdByToken).mockResolvedValue(null)
+    vi.mocked(tokenStore.findActiveByToken).mockResolvedValue(null)
 
     expect(await authenticate('bad-token')).toBeNull()
     expect(userStore.findById).not.toHaveBeenCalled()
   })
 
   it('authenticate 在用户已不存在时返回 null', async () => {
-    vi.mocked(tokenStore.findUserIdByToken).mockResolvedValue(7)
+    vi.mocked(tokenStore.findActiveByToken).mockResolvedValue({ userId: 7, expireTime: createTime })
     vi.mocked(userStore.findById).mockResolvedValue(null)
 
     expect(await authenticate('token-7')).toBeNull()
   })
 
-  it('authenticate 令牌与用户的缓存都命中时不查库', async () => {
+  it('authenticate 令牌与用户的缓存都命中时不查库也不续期', async () => {
     const cachedUser = { id: 1, name: 'tester' }
     vi.mocked(cache.cacheGet).mockResolvedValueOnce('1').mockResolvedValueOnce(cachedUser)
 
     expect(await authenticate('token-1')).toEqual(cachedUser)
-    expect(tokenStore.findUserIdByToken).not.toHaveBeenCalled()
+    expect(tokenStore.findActiveByToken).not.toHaveBeenCalled()
+    expect(tokenStore.renewIfNeeded).not.toHaveBeenCalled()
     expect(userStore.findById).not.toHaveBeenCalled()
   })
 
-  it('authenticate 未命中缓存时查库并回填令牌与用户缓存', async () => {
+  it('authenticate 未命中缓存时查库、续期并回填令牌与用户缓存', async () => {
     vi.mocked(cache.cacheGet).mockResolvedValue(null)
-    vi.mocked(tokenStore.findUserIdByToken).mockResolvedValue(1)
+    vi.mocked(tokenStore.findActiveByToken).mockResolvedValue({ userId: 1, expireTime: createTime })
     vi.mocked(userStore.findById).mockResolvedValue({ id: 1, name: 'tester', createTime })
 
     expect(await authenticate('token-1')).toEqual({ id: 1, name: 'tester' })
+    expect(tokenStore.renewIfNeeded).toHaveBeenCalledWith('token-1', ttl)
     expect(cache.cacheSet).toHaveBeenCalledWith('auth:user-token:token-1', '1')
     expect(cache.cacheSet).toHaveBeenCalledWith('user:1', { id: 1, name: 'tester' })
   })

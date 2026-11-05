@@ -22,10 +22,16 @@ vi.mock('../../src/service/doc.js', () => ({
   updateDoc: vi.fn(),
   deleteDoc: vi.fn(),
 }))
+vi.mock('../../src/service/adminTokens.js', () => ({
+  pageActiveTokens: vi.fn(),
+  revokeToken: vi.fn(),
+  revokeAllByAdmin: vi.fn(),
+}))
 
 import { createApp } from '../../src/app.js'
 import * as adminAuthService from '../../src/service/adminAuth.js'
 import * as adminService from '../../src/service/admin.js'
+import * as adminTokenService from '../../src/service/adminTokens.js'
 import * as docService from '../../src/service/doc.js'
 import { BusinessError } from '../../src/service/errors.js'
 
@@ -106,7 +112,11 @@ describe('routes/admin', () => {
     expect(res.body.code).toBe(0)
     expect(res.body.data.token).toBe('tok')
     expect(res.body.data.admin.name).toBe('root')
-    expect(adminAuthService.login).toHaveBeenCalledWith('root', 'p@ss')
+    expect(adminAuthService.login).toHaveBeenCalledWith(
+      'root',
+      'p@ss',
+      expect.objectContaining({ ip: expect.any(String) }),
+    )
   })
 
   it('登录缺少密码返回 400 且不调用 service', async () => {
@@ -188,6 +198,71 @@ describe('routes/admin', () => {
 
     expect(res.status).toBe(409)
     expect(res.body).toEqual({ code: 409, message: '用户名已存在', data: null })
+  })
+
+  it('修改管理员时把当前令牌交给 service', async () => {
+    vi.mocked(adminService.updateAdmin).mockResolvedValue(currentAdmin)
+
+    const res = await request(authedApp())
+      .put('/api/admin/admins/1')
+      .set('Authorization', 'Bearer good-token')
+      .send({ name: 'next' })
+
+    expect(res.status).toBe(200)
+    expect(adminService.updateAdmin).toHaveBeenCalledWith(1, { name: 'next' }, 'good-token')
+  })
+
+  it('令牌分页缺省参数为 page=1、pageSize=20 且不传管理员筛选', async () => {
+    const pageData = { list: [], total: 0, page: 1, pageSize: 20 }
+    vi.mocked(adminTokenService.pageActiveTokens).mockResolvedValue(pageData)
+
+    const res = await request(authedApp())
+      .get('/api/admin/tokens')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: pageData })
+    expect(adminTokenService.pageActiveTokens).toHaveBeenCalledWith(1, 20, undefined)
+  })
+
+  it('令牌分页按管理员筛选并透传 id', async () => {
+    const pageData = { list: [], total: 0, page: 1, pageSize: 20 }
+    vi.mocked(adminTokenService.pageActiveTokens).mockResolvedValue(pageData)
+
+    const res = await request(authedApp())
+      .get('/api/admin/tokens?adminId=2')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(adminTokenService.pageActiveTokens).toHaveBeenCalledWith(1, 20, 2)
+  })
+
+  it('令牌分页 adminId 非法返回 400', async () => {
+    const res = await request(authedApp())
+      .get('/api/admin/tokens?adminId=0')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(400)
+    expect(res.body.code).toBe(400)
+    expect(adminTokenService.pageActiveTokens).not.toHaveBeenCalled()
+  })
+
+  it('吊销单个会话时把当前令牌交给 service', async () => {
+    const res = await request(authedApp())
+      .delete('/api/admin/tokens/3')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(adminTokenService.revokeToken).toHaveBeenCalledWith(3, 'good-token')
+  })
+
+  it('吊销某管理员全部会话时把当前管理员 id 交给 service', async () => {
+    const res = await request(authedApp())
+      .delete('/api/admin/admins/2/tokens')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(adminTokenService.revokeAllByAdmin).toHaveBeenCalledWith(2, 1)
   })
 
   it('新增文档缺少正文返回 400 且不调用 service', async () => {

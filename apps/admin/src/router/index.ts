@@ -33,6 +33,12 @@ const router = createRouter({
           meta: { title: '管理员管理' },
         },
         {
+          path: 'tokens',
+          name: 'tokens',
+          component: () => import('../views/TokenManageView.vue'),
+          meta: { title: '会话管理' },
+        },
+        {
           path: 'conversations',
           name: 'conversations',
           component: () => import('../views/PlaceholderView.vue'),
