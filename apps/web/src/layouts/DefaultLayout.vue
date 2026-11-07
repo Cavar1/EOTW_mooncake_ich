@@ -1,0 +1,40 @@
+<!-- 站点默认布局：顶部导航 + 路由出口 + 登录注册弹窗 -->
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { RouterView } from 'vue-router'
+import AppHeader from '../components/AppHeader.vue'
+import AuthDialog from '../components/AuthDialog.vue'
+import { useAuthStore } from '../stores/auth'
+
+const authStore = useAuthStore()
+
+const authDialogVisible = ref(false)
+
+onMounted(() => {
+  void authStore.restore()
+})
+</script>
+
+<template>
+  <div class="layout">
+    <AppHeader @open-auth="authDialogVisible = true" />
+    <main class="layout__main">
+      <RouterView />
+    </main>
+    <AuthDialog v-model:visible="authDialogVisible" />
+  </div>
+</template>
+
+<style scoped>
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.layout__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+</style>

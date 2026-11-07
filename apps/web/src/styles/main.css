@@ -1,12 +1,25 @@
-/* 前台站点基础样式：仅保留最简布局与排版 */
+/* 前台站点基础样式：淡色主题变量、布局与通用控件 */
 
 :root {
   color-scheme: light;
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   line-height: 1.6;
-  color: #1f2933;
-  background-color: #ffffff;
+
+  /* 色板：奶油顶栏、米色侧栏、米白底、金黄主色 */
+  --color-bg: #faf6ec;
+  --color-header: #f6eeda;
+  --color-sidebar: #efe5cd;
+  --color-card: #fffdf6;
+  --color-text: #3d3629;
+  --color-text-muted: #8a7f68;
+  --color-primary: #e0a83c;
+  --color-primary-deep: #c08d26;
+  --color-accent-dark: #3a3327;
+  --color-border: #e3d9c2;
+  --radius: 6px;
+  --duration: 180ms;
+  --ease: ease-out;
 }
 
 * {
@@ -16,59 +29,79 @@
 body {
   margin: 0;
   min-height: 100vh;
+  color: var(--color-text);
+  background: var(--color-bg);
 }
 
-.layout {
-  min-height: 100vh;
-}
-
-.layout__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 32px;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.layout__brand {
-  font-size: 18px;
-}
-
-.layout__nav a {
-  color: #2563eb;
+a {
+  color: var(--color-primary-deep);
   text-decoration: none;
 }
 
-.layout__main {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 40px 32px;
+a:hover {
+  text-decoration: underline;
 }
 
-.page h1 {
-  margin-top: 0;
-  font-size: 28px;
-}
-
-.page__description {
-  color: #52606d;
-}
-
-.page__status {
-  margin: 16px 0;
-}
-
-button {
-  padding: 8px 18px;
+/* 通用按钮 */
+.btn {
+  padding: 8px 20px;
   font-size: 14px;
-  color: #ffffff;
-  background: #2563eb;
+  color: var(--color-accent-dark);
+  background: var(--color-primary);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius);
   cursor: pointer;
+  transition:
+    background var(--duration) var(--ease),
+    transform var(--duration) var(--ease);
 }
 
-button:hover {
-  background: #1d4ed8;
+.btn:hover {
+  background: var(--color-primary-deep);
+  color: #fff;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+}
+
+.btn--ghost:hover {
+  background: transparent;
+  color: var(--color-text);
+  border-color: var(--color-text-muted);
+}
+
+.btn--text {
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.btn--text:hover {
+  background: transparent;
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+/* 淡入上升进场，干脆利落 */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fade-up {
+  animation: fade-up 200ms var(--ease) both;
 }

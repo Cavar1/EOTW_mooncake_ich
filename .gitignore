@@ -17,6 +17,7 @@ npm-debug.log*
 pnpm-debug.log*
 .DS_Store
 Thumbs.db
+.screenshots/
 
 # 编辑器
 .idea/
