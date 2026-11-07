@@ -15,6 +15,24 @@ const SALT_ROUNDS = 10
 /** 占位哈希：用户名未命中时跑一次同成本比对，避免响应耗时差异暴露用户名存在性 */
 const DUMMY_HASH = bcrypt.hashSync('mooncake-dummy-password', 10)
 
+/** 登录上下文：来源 IP 与 User-Agent，用于会话审计，均可为空 */
+export interface LoginMeta {
+  ip: string | null
+  ua: string | null
+}
+
+/** 缺省登录上下文 */
+const EMPTY_LOGIN_META: LoginMeta = { ip: null, ua: null }
+
+/** 审计字段上限（与 cake_auth 的 login_ip / login_ua 字段宽度一致） */
+const MAX_IP_CHARS = 45
+const MAX_UA_CHARS = 255
+
+/** 按字段宽度截断审计值，空值统一为 null */
+function clip(value: string | null, maxChars: number): string | null {
+  return value ? value.slice(0, maxChars) : null
+}
+
 /** 前台用户对外形状（不含密码与创建时间） */
 export interface UserSelf {
   id: number
@@ -63,7 +81,11 @@ export async function register(name: string, password: string): Promise<UserSelf
 }
 
 /** 登录：比对密码成功则签发带过期时间的令牌入库 */
-export async function login(name: string, password: string): Promise<UserLoginResult> {
+export async function login(
+  name: string,
+  password: string,
+  meta: LoginMeta = EMPTY_LOGIN_META,
+): Promise<UserLoginResult> {
   assertPasswordFitsBcrypt(password)
   const row = await userStore.findAuthByName(name)
   if (!row) {
@@ -76,7 +98,13 @@ export async function login(name: string, password: string): Promise<UserLoginRe
   }
 
   const token = randomBytes(32).toString('hex')
-  await authTokenStore.create(token, row.id, env.auth.userTokenTtl)
+  await authTokenStore.create(
+    token,
+    row.id,
+    env.auth.userTokenTtl,
+    clip(meta.ip, MAX_IP_CHARS),
+    clip(meta.ua, MAX_UA_CHARS),
+  )
   await authTokenStore.cleanExpired()
   return { token, user: { id: row.id, name: row.name } }
 }

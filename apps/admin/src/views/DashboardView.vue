@@ -1,6 +1,6 @@
 <!-- 概览页：欢迎信息、后端状态与常用入口 -->
 <script setup lang="ts">
-import { NButton, } from 'naive-ui'
+import { NButton } from 'naive-ui'
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
@@ -8,9 +8,7 @@ import { useAuthStore } from '../stores/auth'
 const router = useRouter()
 const auth = useAuthStore()
 
-onMounted(() => {
-  
-})
+onMounted(() => {})
 </script>
 
 <template>

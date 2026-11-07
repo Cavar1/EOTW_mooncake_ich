@@ -1,14 +1,6 @@
 <!-- 会话管理：活跃令牌分页 + 管理员筛选 + 吊销会话 -->
 <script setup lang="ts">
-import {
-  NButton,
-  NDataTable,
-  NEllipsis,
-  NSelect,
-  NSpace,
-  useDialog,
-  useMessage,
-} from 'naive-ui'
+import { NButton, NDataTable, NEllipsis, NSelect, NSpace, useDialog, useMessage } from 'naive-ui'
 import type { DataTableColumns, SelectOption } from 'naive-ui'
 import { computed, h, onMounted, ref } from 'vue'
 import * as adminsApi from '../api/admins'
@@ -41,11 +33,7 @@ const columns = computed<DataTableColumns<AdminTokenDetail>>(() => [
     title: '客户端',
     key: 'loginUa',
     render: (row) =>
-      h(
-        NEllipsis,
-        { style: 'max-width: 220px' },
-        { default: () => row.loginUa ?? '-' },
-      ),
+      h(NEllipsis, { style: 'max-width: 220px' }, { default: () => row.loginUa ?? '-' }),
   },
   {
     title: '登录时间',

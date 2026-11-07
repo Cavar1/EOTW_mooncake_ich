@@ -34,13 +34,27 @@ vi.mock('../../src/service/adminTokens.js', () => ({
   revokeToken: vi.fn(),
   revokeAllByAdmin: vi.fn(),
 }))
+vi.mock('../../src/service/adminUsers.js', () => ({
+  pageUsers: vi.fn(),
+  getUser: vi.fn(),
+  createUser: vi.fn(),
+  updateUser: vi.fn(),
+  deleteUser: vi.fn(),
+}))
+vi.mock('../../src/service/userTokens.js', () => ({
+  pageActiveTokens: vi.fn(),
+  revokeToken: vi.fn(),
+  revokeAllByUser: vi.fn(),
+}))
 
 import { createApp } from '../../src/app.js'
 import * as adminAuthService from '../../src/service/adminAuth.js'
 import * as adminService from '../../src/service/admin.js'
 import * as adminTokenService from '../../src/service/adminTokens.js'
+import * as adminUserService from '../../src/service/adminUsers.js'
 import * as docCategoryService from '../../src/service/docCategory.js'
 import * as docService from '../../src/service/doc.js'
+import * as userTokenService from '../../src/service/userTokens.js'
 import { BusinessError } from '../../src/service/errors.js'
 
 const createTime = new Date('2026-01-01T00:00:00Z')
@@ -490,5 +504,140 @@ describe('routes/admin', () => {
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ code: 0, message: 'ok', data: null })
     expect(docCategoryService.deleteCategory).toHaveBeenCalledWith(1)
+  })
+
+  it('未携带令牌访问用户接口返回 401', async () => {
+    const res = await request(createApp()).get('/api/admin/users')
+
+    expect(res.status).toBe(401)
+    expect(adminUserService.pageUsers).not.toHaveBeenCalled()
+  })
+
+  it('用户分页缺省参数为 page=1、pageSize=20', async () => {
+    const pageData = { list: [], total: 0, page: 1, pageSize: 20 }
+    vi.mocked(adminUserService.pageUsers).mockResolvedValue(pageData)
+
+    const res = await request(authedApp())
+      .get('/api/admin/users')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: pageData })
+    expect(adminUserService.pageUsers).toHaveBeenCalledWith(1, 20)
+  })
+
+  it('新增用户缺少用户名返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .post('/api/admin/users')
+      .set('Authorization', 'Bearer good-token')
+      .send({ password: 'p@ss' })
+
+    expect(res.status).toBe(400)
+    expect(adminUserService.createUser).not.toHaveBeenCalled()
+  })
+
+  it('新增用户密码超过 24 字符返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .post('/api/admin/users')
+      .set('Authorization', 'Bearer good-token')
+      .send({ name: 'tester', password: 'a'.repeat(25) })
+
+    expect(res.status).toBe(400)
+    expect(adminUserService.createUser).not.toHaveBeenCalled()
+  })
+
+  it('新增重名用户映射为 409', async () => {
+    vi.mocked(adminUserService.createUser).mockRejectedValue(new BusinessError(409, '用户名已存在'))
+
+    const res = await request(authedApp())
+      .post('/api/admin/users')
+      .set('Authorization', 'Bearer good-token')
+      .send({ name: 'tester', password: 'p@ss' })
+
+    expect(res.status).toBe(409)
+    expect(res.body).toEqual({ code: 409, message: '用户名已存在', data: null })
+  })
+
+  it('修改用户时把 id 与字段交给 service', async () => {
+    const user = { id: 2, name: 'next', createTime }
+    vi.mocked(adminUserService.updateUser).mockResolvedValue(user)
+
+    const res = await request(authedApp())
+      .put('/api/admin/users/2')
+      .set('Authorization', 'Bearer good-token')
+      .send({ name: 'next', password: 'new-p@ss' })
+
+    expect(res.status).toBe(200)
+    expect(adminUserService.updateUser).toHaveBeenCalledWith(2, {
+      name: 'next',
+      password: 'new-p@ss',
+    })
+  })
+
+  it('删除用户成功时透传 id', async () => {
+    vi.mocked(adminUserService.deleteUser).mockResolvedValue(undefined)
+
+    const res = await request(authedApp())
+      .delete('/api/admin/users/2')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: null })
+    expect(adminUserService.deleteUser).toHaveBeenCalledWith(2)
+  })
+
+  it('吊销某用户全部会话时透传 id', async () => {
+    const res = await request(authedApp())
+      .delete('/api/admin/users/2/tokens')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(userTokenService.revokeAllByUser).toHaveBeenCalledWith(2)
+  })
+
+  it('用户会话分页缺省参数为 page=1、pageSize=20 且不传用户筛选', async () => {
+    const pageData = { list: [], total: 0, page: 1, pageSize: 20 }
+    vi.mocked(userTokenService.pageActiveTokens).mockResolvedValue(pageData)
+
+    const res = await request(authedApp())
+      .get('/api/admin/user-tokens')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: pageData })
+    expect(userTokenService.pageActiveTokens).toHaveBeenCalledWith(1, 20, undefined)
+  })
+
+  it('用户会话分页按 userId 筛选并透传 id', async () => {
+    const pageData = { list: [], total: 0, page: 1, pageSize: 20 }
+    vi.mocked(userTokenService.pageActiveTokens).mockResolvedValue(pageData)
+
+    const res = await request(authedApp())
+      .get('/api/admin/user-tokens?userId=2')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(userTokenService.pageActiveTokens).toHaveBeenCalledWith(1, 20, 2)
+  })
+
+  it('用户会话分页 userId 非法返回 400', async () => {
+    const res = await request(authedApp())
+      .get('/api/admin/user-tokens?userId=0')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(400)
+    expect(res.body.code).toBe(400)
+    expect(userTokenService.pageActiveTokens).not.toHaveBeenCalled()
+  })
+
+  it('吊销单个用户会话时透传 id', async () => {
+    vi.mocked(userTokenService.revokeToken).mockResolvedValue(undefined)
+
+    const res = await request(authedApp())
+      .delete('/api/admin/user-tokens/3')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(userTokenService.revokeToken).toHaveBeenCalledWith(3)
   })
 })

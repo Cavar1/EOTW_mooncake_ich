@@ -2,7 +2,7 @@
 openapi: '3.1.2'
 info:
   title: 月饼映匠心 API
-  version: '0.4.0'
+  version: '0.5.0'
   description: |
     广式月饼非遗文化展示系统 API 约定。
 
@@ -120,7 +120,7 @@ paths:
     post:
       tags: [系统]
       summary: 登录
-      description: 凭用户名密码换取令牌。
+      description: 凭用户名密码换取令牌；同时记录来源 IP 与 User-Agent，供管理端用户会话审计。
       security: []
       requestBody:
         required: true
@@ -1221,6 +1221,197 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
 
+  /admin/users:
+    get:
+      tags: [管理端]
+      summary: 分页读用户
+      description: 分页返回全部前台用户；密码永不返回。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+      responses:
+        '200':
+          description: 用户分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserPage'
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [管理端]
+      summary: 新增用户
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, password]
+              properties:
+                name:
+                  type: string
+                  description: 用户名（最多 50 个字符）
+                  minLength: 1
+                  maxLength: 50
+                password:
+                  type: string
+                  description: 明文密码，最多 24 个字符；UTF-8 编码后不得超过 bcrypt 的 72 字节上限
+                  minLength: 1
+                  maxLength: 24
+      responses:
+        '200':
+          description: 新增成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserDetail'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /admin/users/{id}:
+    get:
+      tags: [管理端]
+      summary: 读一个用户
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 用户信息
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserDetail'
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [管理端]
+      summary: 修改用户
+      description: 修改密码时，该用户的全部会话会被吊销。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: 用户名（最多 50 个字符）
+                  minLength: 1
+                  maxLength: 50
+                password:
+                  type: string
+                  description: 明文密码，最多 24 个字符；UTF-8 编码后不得超过 bcrypt 的 72 字节上限
+                  minLength: 1
+                  maxLength: 24
+      responses:
+        '200':
+          description: 修改成功
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserDetail'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [管理端]
+      summary: 删除用户
+      description: 删除成功后该用户的全部令牌随之吊销。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/users/{id}/tokens:
+    delete:
+      tags: [管理端]
+      summary: 吊销某用户的全部会话
+      description: 吊销指定用户的全部令牌，迫使其重新登录。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 吊销成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/user-tokens:
+    get:
+      tags: [管理端]
+      summary: 分页读用户活跃会话
+      description: 分页返回未下线且未过期的用户令牌；令牌仅返回前 8 位前缀，不暴露明文。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - $ref: '#/components/parameters/UserIdParam'
+      responses:
+        '200':
+          description: 用户活跃会话分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserTokenPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /admin/user-tokens/{id}:
+    delete:
+      tags: [管理端]
+      summary: 吊销单个用户会话
+      description: 吊销指定会话，该令牌立即失效。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 吊销成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '404':
+          $ref: '#/components/responses/Error'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1265,6 +1456,14 @@ components:
       in: query
       required: false
       description: 管理员ID，不传则查全部管理员的会话
+      schema:
+        type: integer
+        minimum: 1
+    UserIdParam:
+      name: userId
+      in: query
+      required: false
+      description: 用户ID，不传则查全部用户的会话
       schema:
         type: integer
         minimum: 1
@@ -1330,6 +1529,77 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AdminDetail'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    UserDetail:
+      type: object
+      description: 前台用户信息（管理端，密码永不返回）
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        createTime:
+          type: string
+          format: date-time
+    UserPage:
+      type: object
+      description: 用户分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserDetail'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    UserTokenDetail:
+      type: object
+      description: 活跃用户会话（令牌仅返回前 8 位前缀，不暴露明文）
+      properties:
+        id:
+          type: integer
+          description: 会话ID，用于吊销
+        userId:
+          type: integer
+        userName:
+          type: string
+        tokenPrefix:
+          type: string
+          description: 令牌前 8 位
+        loginIp:
+          type: [string, 'null']
+          description: 登录时来源 IP
+        loginUa:
+          type: [string, 'null']
+          description: 登录时 User-Agent
+        createTime:
+          type: string
+          format: date-time
+          description: 登录（签发）时间
+        lastActiveTime:
+          type: string
+          format: date-time
+          description: 最近一次续期时间
+        expireTime:
+          type: string
+          format: date-time
+          description: 过期时间
+    UserTokenPage:
+      type: object
+      description: 活跃用户会话分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserTokenDetail'
         total:
           type: integer
         page:

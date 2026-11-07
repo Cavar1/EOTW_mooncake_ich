@@ -108,7 +108,8 @@ export async function pageActive(
   pageSize: number,
 ): Promise<AdminTokenPage> {
   const offset = (pageNo - 1) * pageSize
-  const where = adminId === undefined ? `WHERE ${ACTIVE_WHERE}` : `WHERE ${ACTIVE_WHERE} AND t.admin_id = ?`
+  const where =
+    adminId === undefined ? `WHERE ${ACTIVE_WHERE}` : `WHERE ${ACTIVE_WHERE} AND t.admin_id = ?`
   const filter: ExecuteValues[] = adminId === undefined ? [] : [adminId]
 
   const list = await queryRows<AdminTokenRow>(

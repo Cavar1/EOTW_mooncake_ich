@@ -179,6 +179,8 @@ export const cacheKeys = {
   docPagePattern: 'doc:page:*',
   docCategories: 'doc:categories',
   user: (id: number): string => `user:${id}`,
+  userPage: (pageNo: number, pageSize: number): string => `user:page:${pageNo}:${pageSize}`,
+  userPagePattern: 'user:page:*',
   userToken: (token: string): string => `auth:user-token:${token}`,
   webDocSummary: (id: number): string => `doc:web:summary:${id}`,
   webDocBody: (id: number): string => `doc:web:body:${id}`,

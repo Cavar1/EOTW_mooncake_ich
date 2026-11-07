@@ -103,8 +103,27 @@ describe('service/userAuth', () => {
 
     expect(result.user).toEqual({ id: 1, name: 'tester' })
     expect(result.token).toMatch(/^[0-9a-f]{64}$/)
-    expect(tokenStore.create).toHaveBeenCalledWith(result.token, 1, ttl)
+    expect(tokenStore.create).toHaveBeenCalledWith(result.token, 1, ttl, null, null)
     expect(tokenStore.cleanExpired).toHaveBeenCalledTimes(1)
+  })
+
+  it('登录时记录来源 IP 与 UA，超长 UA 截断到 255 字符', async () => {
+    vi.mocked(userStore.findAuthByName).mockResolvedValue({
+      id: 1,
+      name: 'tester',
+      password: passwordHash,
+      createTime,
+    })
+
+    await login('tester', 'correct-password', { ip: '203.0.113.7', ua: 'a'.repeat(300) })
+
+    expect(tokenStore.create).toHaveBeenCalledWith(
+      expect.any(String),
+      1,
+      ttl,
+      '203.0.113.7',
+      'a'.repeat(255),
+    )
   })
 
   it('用户名不存在时返回 400，且执行一次同成本比对避免时序差异', async () => {

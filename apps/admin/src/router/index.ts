@@ -45,6 +45,18 @@ const router = createRouter({
           meta: { title: '会话管理' },
         },
         {
+          path: 'users',
+          name: 'users',
+          component: () => import('../views/UserManageView.vue'),
+          meta: { title: '用户管理' },
+        },
+        {
+          path: 'user-tokens',
+          name: 'userTokens',
+          component: () => import('../views/UserTokenManageView.vue'),
+          meta: { title: '用户会话' },
+        },
+        {
           path: 'conversations',
           name: 'conversations',
           component: () => import('../views/PlaceholderView.vue'),

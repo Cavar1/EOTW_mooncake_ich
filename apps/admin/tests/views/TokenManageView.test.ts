@@ -50,7 +50,12 @@ describe('TokenManageView', () => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
     document.body.innerHTML = ''
-    vi.mocked(adminsApi.listAdmins).mockResolvedValue({ list: [], total: 0, page: 1, pageSize: 100 })
+    vi.mocked(adminsApi.listAdmins).mockResolvedValue({
+      list: [],
+      total: 0,
+      page: 1,
+      pageSize: 100,
+    })
   })
 
   it('挂载时按默认分页加载会话并渲染列表', async () => {

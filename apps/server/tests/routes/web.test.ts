@@ -123,7 +123,11 @@ describe('routes/web', () => {
 
     expect(res.status).toBe(200)
     expect(res.body.data.token).toBe('tok')
-    expect(userAuthService.login).toHaveBeenCalledWith('tester', 'p@ss')
+    expect(userAuthService.login).toHaveBeenCalledWith(
+      'tester',
+      'p@ss',
+      expect.objectContaining({ ip: expect.any(String) }),
+    )
   })
 
   it('未携带令牌查询登录状态返回未登录', async () => {

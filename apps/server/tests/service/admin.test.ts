@@ -169,7 +169,9 @@ describe('service/admin', () => {
   it('修改管理员密码 UTF-8 超过 72 字节返回 400 且不写库', async () => {
     vi.mocked(adminStore.findById).mockResolvedValue(admin)
 
-    await expect(updateAdmin(1, { password: '🜀'.repeat(24) }, 'tok-1')).rejects.toMatchObject({ code: 400 })
+    await expect(updateAdmin(1, { password: '🜀'.repeat(24) }, 'tok-1')).rejects.toMatchObject({
+      code: 400,
+    })
     expect(adminStore.update).not.toHaveBeenCalled()
   })
 

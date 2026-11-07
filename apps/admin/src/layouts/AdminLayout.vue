@@ -40,6 +40,14 @@ const menuOptions: MenuOption[] = [
     ],
   },
   {
+    label: '用户中心',
+    key: 'group-users',
+    children: [
+      { label: '用户管理', key: '/users' },
+      { label: '用户会话', key: '/user-tokens' },
+    ],
+  },
+  {
     label: '数据记录',
     key: 'group-data',
     children: [
@@ -50,7 +58,7 @@ const menuOptions: MenuOption[] = [
 ]
 
 /** 分组菜单默认全部展开 */
-const defaultExpandedKeys = ['group-docs', 'group-system', 'group-data']
+const defaultExpandedKeys = ['group-docs', 'group-system', 'group-users', 'group-data']
 
 const userOptions = [{ label: '退出登录', key: 'logout' }]
 

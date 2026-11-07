@@ -21,12 +21,15 @@ authRouter.post('/register', async (req, res, next) => {
   }
 })
 
-/** 登录：凭用户名密码换令牌 */
+/** 登录：凭用户名密码换令牌，同时记录来源 IP 与 UA 供会话管理审计 */
 authRouter.post('/login', async (req, res, next) => {
   try {
     const name = requireString(req.body, 'name', '用户名', MAX_NAME_CHARS)
     const password = requireString(req.body, 'password', '密码', MAX_PASSWORD_CHARS)
-    const data = await userAuthService.login(name, password)
+    const data = await userAuthService.login(name, password, {
+      ip: req.ip ?? null,
+      ua: req.headers['user-agent'] ?? null,
+    })
     const body: ApiResponse<typeof data> = { code: 0, message: 'ok', data }
     res.json(body)
   } catch (err) {
