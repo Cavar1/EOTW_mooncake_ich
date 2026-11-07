@@ -1,10 +1,11 @@
-<!-- 文章详情：侧栏导航 + 正文（Markdown 渲染）+ 尾部月饼背景 -->
+<!-- 文章详情：全分类侧栏 + 独立滚动的居中正文 + 尾部月饼背景 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import MarkdownRender from 'markstream-vue'
 import 'markstream-vue/index.css'
 import DocSidebar from '../components/DocSidebar.vue'
+import BaseSpinner from '../components/BaseSpinner.vue'
 import { getDoc, getDocBody } from '../api/docs'
 import type { DocSummary } from '../api/docs'
 import { useDocNavStore } from '../stores/docs'
@@ -31,6 +32,9 @@ watch(
   docId,
   (id) => {
     if (id == null) {
+      doc.value = null
+      body.value = ''
+      loading.value = false
       loadError.value = '文章不存在'
       return
     }
@@ -61,10 +65,12 @@ async function loadDoc(id: number): Promise<void> {
 <template>
   <div class="doc-page">
     <DocSidebar :active-category-id="doc?.docCategoryId" :active-doc-id="docId" />
-    <article class="doc-page__content fade-up">
-      <p v-if="loading && !doc" class="doc-page__hint">正在加载…</p>
+    <article class="doc-page__content">
+      <div v-if="loading && !doc" class="doc-page__loading">
+        <BaseSpinner label="正在加载文章…" />
+      </div>
       <p v-if="loadError" class="doc-page__hint doc-page__hint--error">{{ loadError }}</p>
-      <template v-if="doc">
+      <div v-if="doc" class="doc-page__inner fade-up">
         <h1 class="doc-page__title">{{ doc.docTitle }}</h1>
         <p class="doc-page__meta">
           <span>分类：{{ categoryName || '—' }}</span>
@@ -81,7 +87,7 @@ async function loadDoc(id: number): Promise<void> {
         <div class="doc-page__body">
           <MarkdownRender v-if="body" :content="body" :final="true" />
         </div>
-      </template>
+      </div>
       <div class="doc-page__footer-bg" aria-hidden="true"></div>
     </article>
   </div>
@@ -90,21 +96,34 @@ async function loadDoc(id: number): Promise<void> {
 <style scoped>
 .doc-page {
   flex: 1;
+  min-height: 0;
   display: flex;
   align-items: stretch;
-  min-height: calc(100vh - 56px);
-}
-
-.doc-page__content {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  padding: 48px 56px 200px;
   overflow: hidden;
 }
 
+.doc-page__content {
+  flex: 1;
+  min-width: 0;
+  padding: 48px 56px 0;
+  overflow-y: auto;
+}
+
+.doc-page__inner {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.doc-page__loading {
+  display: flex;
+  justify-content: center;
+  padding-top: 48px;
+}
+
 .doc-page__hint {
+  margin: 0;
   color: var(--color-text-muted);
+  text-align: center;
 }
 
 .doc-page__hint--error {
@@ -126,18 +145,14 @@ async function loadDoc(id: number): Promise<void> {
 }
 
 .doc-page__body {
-  max-width: 760px;
   font-size: 15px;
   line-height: 1.9;
 }
 
-/* 尾部月饼背景：上半部分淡入衔接正文 */
+/* 尾部月饼背景：跟随正文排在末尾，上半部分淡入衔接 */
 .doc-page__footer-bg {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
   height: 220px;
+  margin: 48px -56px 0;
   background: url('/mooncake_bg2.svg') center bottom / cover no-repeat;
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 55%);
   mask-image: linear-gradient(to bottom, transparent, #000 55%);

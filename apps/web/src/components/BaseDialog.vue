@@ -1,6 +1,6 @@
 <!-- 通用弹窗：提示 / 选择两种预设 + 自定义插槽，支持遮罩与 × 关闭开关 -->
 <script setup lang="ts">
-import { watch } from 'vue'
+import { onBeforeUnmount, watch } from 'vue'
 
 type Preset = 'tip' | 'confirm'
 
@@ -73,6 +73,10 @@ watch(
   },
   { immediate: true },
 )
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+})
 </script>
 
 <template>

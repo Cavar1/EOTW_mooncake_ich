@@ -1,8 +1,9 @@
-<!-- 文档侧栏：分类列表 + 当前分类文章标题导航 -->
+<!-- 文档侧栏：循环展示各分类及其文章标题导航 -->
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDocNavStore } from '../stores/docs'
+import type { DocSummary } from '../api/docs'
 
 const props = defineProps<{
   /** 当前文章所属分类 */
@@ -15,15 +16,7 @@ const router = useRouter()
 const docNavStore = useDocNavStore()
 
 const loadError = ref('')
-/** 侧栏自身选择的分类（未提供 activeCategoryId 时取第一个） */
-const selectedCategoryId = ref<number | null>(null)
-
-const selectedDocs = computed(
-  () =>
-    (selectedCategoryId.value != null
-      ? docNavStore.docsByCategory.get(selectedCategoryId.value)
-      : undefined) ?? [],
-)
+const loaded = ref(false)
 
 onMounted(async () => {
   await load()
@@ -31,8 +24,8 @@ onMounted(async () => {
 
 watch(
   () => props.activeCategoryId,
-  () => {
-    syncSelectedCategory()
+  (categoryId) => {
+    if (categoryId != null) void docNavStore.ensureDocs(categoryId)
   },
 )
 
@@ -40,23 +33,16 @@ async function load(): Promise<void> {
   loadError.value = ''
   try {
     await docNavStore.ensureCategories()
-    syncSelectedCategory()
+    await Promise.all(docNavStore.categories.map((category) => docNavStore.ensureDocs(category.id)))
   } catch {
     loadError.value = '分类加载失败'
+  } finally {
+    loaded.value = true
   }
 }
 
-function syncSelectedCategory(): void {
-  const fallback = docNavStore.categories[0]?.id ?? null
-  selectedCategoryId.value = props.activeCategoryId ?? fallback
-  if (selectedCategoryId.value != null) {
-    void docNavStore.ensureDocs(selectedCategoryId.value)
-  }
-}
-
-function onCategoryClick(id: number): void {
-  selectedCategoryId.value = id
-  void docNavStore.ensureDocs(id)
+function docsFor(categoryId: number): DocSummary[] {
+  return docNavStore.docsByCategory.get(categoryId) ?? []
 }
 
 function goDoc(id: number): void {
@@ -66,33 +52,30 @@ function goDoc(id: number): void {
 
 <template>
   <aside class="doc-sidebar">
-    <p class="doc-sidebar__label">分类</p>
     <p v-if="loadError" class="doc-sidebar__error">{{ loadError }}</p>
     <ul class="doc-sidebar__categories">
-      <li v-for="category in docNavStore.categories" :key="category.id">
-        <button
-          type="button"
+      <li v-for="category in docNavStore.categories" :key="category.id" class="doc-sidebar__group">
+        <div
           class="doc-sidebar__category"
-          :class="{ 'doc-sidebar__category--active': category.id === selectedCategoryId }"
-          @click="onCategoryClick(category.id)"
+          :class="{ 'doc-sidebar__category--active': category.id === activeCategoryId }"
         >
           {{ category.categoryName }}
-        </button>
-      </li>
-    </ul>
-    <ul class="doc-sidebar__docs">
-      <li v-for="doc in selectedDocs" :key="doc.id">
-        <button
-          type="button"
-          class="doc-sidebar__doc"
-          :class="{ 'doc-sidebar__doc--active': doc.id === activeDocId }"
-          @click="goDoc(doc.id)"
-        >
-          {{ doc.docTitle }}
-        </button>
-      </li>
-      <li v-if="selectedCategoryId != null && selectedDocs.length === 0" class="doc-sidebar__empty">
-        暂无文章
+        </div>
+        <ul class="doc-sidebar__docs">
+          <li v-for="doc in docsFor(category.id)" :key="doc.id">
+            <button
+              type="button"
+              class="doc-sidebar__doc"
+              :class="{ 'doc-sidebar__doc--active': doc.id === activeDocId }"
+              @click="goDoc(doc.id)"
+            >
+              {{ doc.docTitle }}
+            </button>
+          </li>
+          <li v-if="loaded && docsFor(category.id).length === 0" class="doc-sidebar__empty">
+            暂无文章
+          </li>
+        </ul>
       </li>
     </ul>
   </aside>
@@ -105,12 +88,6 @@ function goDoc(id: number): void {
   padding: 20px 12px;
   background: var(--color-sidebar);
   overflow-y: auto;
-}
-
-.doc-sidebar__label {
-  margin: 0 8px 10px;
-  font-size: 15px;
-  font-weight: 600;
 }
 
 .doc-sidebar__error {
@@ -126,8 +103,8 @@ function goDoc(id: number): void {
   list-style: none;
 }
 
-.doc-sidebar__categories {
-  margin-bottom: 14px;
+.doc-sidebar__group {
+  margin-bottom: 12px;
 }
 
 .doc-sidebar__category,
@@ -141,22 +118,24 @@ function goDoc(id: number): void {
   background: transparent;
   border: none;
   border-radius: var(--radius);
-  cursor: pointer;
-  transition: background var(--duration) var(--ease);
+}
+
+.doc-sidebar__category {
+  font-weight: 600;
 }
 
 .doc-sidebar__doc {
   font-size: 13px;
   color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background var(--duration) var(--ease);
 }
 
-.doc-sidebar__category:hover,
 .doc-sidebar__doc:hover {
   background: rgb(61 54 41 / 8%);
 }
 
 .doc-sidebar__category--active {
-  font-weight: 600;
   color: var(--color-text);
   background: rgb(61 54 41 / 12%);
 }

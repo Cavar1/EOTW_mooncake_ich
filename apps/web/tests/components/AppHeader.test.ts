@@ -48,9 +48,31 @@ describe('AppHeader', () => {
     const store = useAuthStore()
     store.user = { id: 1, name: '阿饼' }
     store.loggedIn = true
+    const logout = vi.spyOn(store, 'logout').mockResolvedValue()
     const wrapper = mountHeader()
     expect(wrapper.text()).toContain('阿饼')
     await wrapper.find('.header__user-btn').trigger('click')
     expect(wrapper.find('.header__menu').exists()).toBe(true)
+    await wrapper.find('.header__menu button').trigger('click')
+    expect(logout).toHaveBeenCalledOnce()
+  })
+
+  it('菜单可通过外部点击与 Esc 关闭', async () => {
+    const store = useAuthStore()
+    store.user = { id: 1, name: '阿饼' }
+    store.loggedIn = true
+    const wrapper = mount(AppHeader, {
+      global: { plugins: [pinia] },
+      attachTo: document.body,
+    })
+    await wrapper.find('.header__user-btn').trigger('click')
+    document.body.click()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.header__menu').exists()).toBe(false)
+    await wrapper.find('.header__user-btn').trigger('click')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('.header__menu').exists()).toBe(false)
+    wrapper.unmount()
   })
 })

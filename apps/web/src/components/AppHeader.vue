@@ -1,6 +1,6 @@
 <!-- 顶部导航栏：品牌、文章/提问/签到切换、用户登录入口 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 
@@ -12,6 +12,7 @@ const emit = defineEmits<{
 const route = useRoute()
 const authStore = useAuthStore()
 
+const root = ref<HTMLElement | null>(null)
 const userMenuVisible = ref(false)
 
 /** 文章详情页也高亮文章项 */
@@ -25,14 +26,45 @@ function onUserAreaClick(): void {
   }
 }
 
+function onDocumentClick(event: MouseEvent): void {
+  if (userMenuVisible.value && !root.value?.contains(event.target as Node)) {
+    userMenuVisible.value = false
+  }
+}
+
+function onDocumentKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') userMenuVisible.value = false
+}
+
 async function onLogout(): Promise<void> {
   userMenuVisible.value = false
-  await authStore.logout()
+  try {
+    await authStore.logout()
+  } catch {
+    // 服务端下线失败时本地登录态也已清理
+  }
 }
+
+watch(
+  () => route.path,
+  () => {
+    userMenuVisible.value = false
+  },
+)
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onDocumentKeydown)
+})
 </script>
 
 <template>
-  <header class="header">
+  <header ref="root" class="header">
     <div class="header__left">
       <RouterLink class="header__brand" to="/">
         <img class="header__brand-icon" src="/icon.svg" alt="月饼映匠心" />
@@ -73,7 +105,10 @@ async function onLogout(): Promise<void> {
 
 <style scoped>
 .header {
+  position: relative;
+  z-index: 20;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 24px;
