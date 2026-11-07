@@ -23,13 +23,34 @@ const message = useMessage()
 
 const menuOptions: MenuOption[] = [
   { label: '概览', key: '/' },
-  { label: '文档管理', key: '/docs' },
-  { label: '文档分类', key: '/doc-categories' },
-  { label: '管理员管理', key: '/admins' },
-  { label: '会话管理', key: '/tokens' },
-  { label: '对话记录', key: '/conversations' },
-  { label: '打卡记录', key: '/checkins' },
+  {
+    label: '文档中心',
+    key: 'group-docs',
+    children: [
+      { label: '文档管理', key: '/docs' },
+      { label: '文档分类', key: '/doc-categories' },
+    ],
+  },
+  {
+    label: '系统管理',
+    key: 'group-system',
+    children: [
+      { label: '管理员管理', key: '/admins' },
+      { label: '会话管理', key: '/tokens' },
+    ],
+  },
+  {
+    label: '数据记录',
+    key: 'group-data',
+    children: [
+      { label: '对话记录', key: '/conversations' },
+      { label: '打卡记录', key: '/checkins' },
+    ],
+  },
 ]
+
+/** 分组菜单默认全部展开 */
+const defaultExpandedKeys = ['group-docs', 'group-system', 'group-data']
 
 const userOptions = [{ label: '退出登录', key: 'logout' }]
 
@@ -71,6 +92,7 @@ async function onUserSelect(key: string): Promise<void> {
           :options="menuOptions"
           :value="activeKey"
           :indent="20"
+          :default-expanded-keys="defaultExpandedKeys"
           @update:value="onMenuSelect"
         />
       </NLayoutSider>
