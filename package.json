@@ -4,6 +4,14 @@
   "private": true,
   "type": "module",
   "description": "Express x1 + Vue SPA x2 的 pnpm workspace monorepo",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.14.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.14.0",
   "engines": {
     "node": ">=20.19.0"
   },
