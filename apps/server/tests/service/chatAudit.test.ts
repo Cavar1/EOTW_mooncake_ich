@@ -6,6 +6,7 @@ vi.mock('../../src/service/llm.js', () => ({
 }))
 
 import * as llm from '../../src/service/llm.js'
+import { BusinessError } from '../../src/service/errors.js'
 import { isOnTopic } from '../../src/service/chatAudit.js'
 
 describe('service/chatAudit', () => {
@@ -41,6 +42,12 @@ describe('service/chatAudit', () => {
     vi.mocked(llm.completeOnce).mockRejectedValue(new Error('network'))
 
     expect(await isOnTopic('月饼的来历')).toBe(false)
+  })
+
+  it('系统类错误（如未配置密钥）原样上抛，不伪装成话题不符', async () => {
+    vi.mocked(llm.completeOnce).mockRejectedValue(new BusinessError(500, '模型服务未配置密钥'))
+
+    await expect(isOnTopic('月饼的来历')).rejects.toMatchObject({ code: 500 })
   })
 
   it('关闭思考模式并只发送系统提示与用户提问', async () => {

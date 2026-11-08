@@ -91,7 +91,9 @@ describe('service/chat 提问受理', () => {
     vi.mocked(chatMessageStore.listBySession).mockResolvedValue([])
     vi.mocked(chatAuditService.isOnTopic).mockResolvedValue(true)
     vi.mocked(chatPromptService.getEnabledPrompt).mockResolvedValue(null)
-    vi.mocked(llm.streamRound).mockImplementation((async (params) => {
+    vi.mocked(llm.streamRound).mockImplementation((async (
+      params: Parameters<typeof llm.streamRound>[0],
+    ) => {
       await params.onDelta?.({ content: '答', reasoning: '', hasToolCall: false })
       return { content: '答案', reasoning: '', toolCalls: [] }
     }) as never)
@@ -121,6 +123,17 @@ describe('service/chat 提问受理', () => {
 
     await expect(ask(7, 1, '帮我写代码')).rejects.toBeInstanceOf(BusinessError)
     expect(chatMessageStore.create).not.toHaveBeenCalled()
+  })
+
+  it('并发落库撞唯一键时转为 409', async () => {
+    vi.mocked(chatMessageStore.create).mockRejectedValue(
+      Object.assign(new Error('Duplicate entry'), { code: 'ER_DUP_ENTRY' }),
+    )
+
+    await expect(ask(7, 1, '广式月饼有哪些？')).rejects.toMatchObject({
+      code: 409,
+      message: '当前有正在进行中的回答，请等待完成后再提问',
+    })
   })
 
   it('审核通过后落库用户消息与进行中占位消息并返回 messageId', async () => {
@@ -289,7 +302,9 @@ describe('service/chat 后台事务', () => {
 
   it('运行期间把快照写入 Redis，结束时清理', async () => {
     vi.mocked(chatMessageStore.listBySession).mockResolvedValue([])
-    vi.mocked(llm.streamRound).mockImplementation((async (params) => {
+    vi.mocked(llm.streamRound).mockImplementation((async (
+      params: Parameters<typeof llm.streamRound>[0],
+    ) => {
       await params.onDelta?.({ content: '答', reasoning: '想', hasToolCall: false })
       return { content: '答案', reasoning: '想', toolCalls: [] }
     }) as never)

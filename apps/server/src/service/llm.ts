@@ -161,13 +161,13 @@ export async function streamRound(params: StreamRoundParams): Promise<LlmRoundRe
 /** 一次性完成，返回正文（失败原样抛出，由调用方决定如何降级） */
 export async function completeOnce(params: CompleteOnceParams): Promise<string> {
   const openai = getClient()
-  const response = await openai.chat.completions.create({
-    ...buildParams(
+  const response = await openai.chat.completions.create(
+    buildParams(
       { model: params.model, messages: params.messages, thinking: params.thinking },
       false,
-    ),
-    signal: AbortSignal.timeout(params.timeoutMs ?? 15_000),
-  } as never)
+    ) as never,
+    { signal: AbortSignal.timeout(params.timeoutMs ?? 15_000) },
+  )
   const message = (response as { choices?: { message?: { content?: string | null } }[] })
     .choices?.[0]?.message
   return message?.content ?? ''

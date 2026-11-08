@@ -41,6 +41,7 @@ info:
     - `snapshot`：全量快照 `{ messageId, content, phase, status }`；工具往返开始新一轮时会重置 `content`
     - `phase`：阶段变化 `{ messageId, phase }`，`phase` 为 `thinking`（思考中）/ `tool`（查资料中）/ `writing`（生成中）
     - `delta`：正文增量 `{ messageId, content }`
+    - `ping`：空闲心跳 `{ messageId }`，思考阶段长时间无增量时按固定间隔发送，客户端可忽略
     - `done`：结束 `{ messageId, status }`，`status` 为 `done` / `aborted`
 
     提问接口本身不流式：审核通过后立即返回 `messageId`，对话事务在后台独立执行并同步 Redis / 数据库，客户端随后发起流式读取；断线重连可再次读取进行中的消息继续接收。
@@ -437,7 +438,7 @@ paths:
         - $ref: '#/components/parameters/IdParam'
       responses:
         '200':
-          description: SSE 事件流（snapshot / phase / delta / done）
+          description: SSE 事件流（snapshot / phase / delta / ping / done）
           content:
             text/event-stream:
               schema:
@@ -1962,14 +1963,11 @@ components:
               enum: [user, assistant, tool]
             reasoning:
               type: string
-              nullable: true
               description: 思维链（仅 assistant）
             toolCalls:
-              nullable: true
               description: 模型发起的工具调用数组（仅 assistant 的中间轮）
             toolCallId:
               type: string
-              nullable: true
               description: 工具结果对应的调用 id（仅 tool）
     ChatSessionDetail:
       description: 会话详情（前台）

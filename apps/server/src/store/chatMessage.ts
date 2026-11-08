@@ -126,6 +126,14 @@ export async function finish(
   await execute(`UPDATE cake_chat_message SET ${sets.join(', ')} WHERE id = ?`, params as never)
 }
 
+/** 启动时把遗留的 streaming 消息统一标记为 aborted，返回受影响行数 */
+export async function abortAllStreaming(): Promise<number> {
+  const result = await execute(
+    "UPDATE cake_chat_message SET status = 'aborted' WHERE status = 'streaming'",
+  )
+  return result.affectedRows
+}
+
 /** 查某用户是否存在进行中的消息（单事务判定用） */
 export async function findStreamingByUser(userId: number): Promise<number | null> {
   const row = await queryRow<StreamingRow>(

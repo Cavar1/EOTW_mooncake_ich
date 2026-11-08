@@ -127,6 +127,21 @@ describe('service/chatStream 订阅消息', () => {
     expect(events[1]?.data).toMatchObject({ content: '半句话', status: 'aborted' })
   })
 
+  it('长时间无增量时下发 ping 心跳', async () => {
+    vi.mocked(chatMessageStore.findById)
+      .mockResolvedValueOnce(message())
+      .mockResolvedValueOnce(message())
+      .mockResolvedValue(message({ status: 'done', content: '完成' }))
+    vi.mocked(redis.rawGet).mockResolvedValue(null)
+
+    const events = await collect(subscribeMessage(7, 20, { pollMs: 10, heartbeatMs: 5 }))
+    const pings = events.filter((item) => item.event === 'ping')
+
+    expect(pings.length).toBeGreaterThanOrEqual(1)
+    expect(pings[0]?.data).toEqual({ messageId: 20 })
+    expect(events.at(-1)?.event).toBe('done')
+  })
+
   it('新一轮重置累积内容时整体替换快照', async () => {
     vi.mocked(chatMessageStore.findById)
       .mockResolvedValueOnce(message())

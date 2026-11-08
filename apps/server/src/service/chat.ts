@@ -327,21 +327,31 @@ export async function ask(userId: number, sessionId: number, question: string): 
     throw new BusinessError(400, '仅支持月饼、中秋节相关话题，请重新提问')
   }
 
-  const userSeq = await chatMessageStore.nextSeq(sessionId)
-  await chatMessageStore.create({
-    sessionId,
-    seq: userSeq,
-    role: 'user',
-    content: text,
-    status: 'done',
-  })
-  const messageId = await chatMessageStore.create({
-    sessionId,
-    seq: userSeq + 1,
-    role: 'assistant',
-    content: '',
-    status: 'streaming',
-  })
+  let userSeq = 0
+  let messageId = 0
+  try {
+    userSeq = await chatMessageStore.nextSeq(sessionId)
+    await chatMessageStore.create({
+      sessionId,
+      seq: userSeq,
+      role: 'user',
+      content: text,
+      status: 'done',
+    })
+    messageId = await chatMessageStore.create({
+      sessionId,
+      seq: userSeq + 1,
+      role: 'assistant',
+      content: '',
+      status: 'streaming',
+    })
+  } catch (err) {
+    // 同一会话并发提问会撞 (session_id, seq) 唯一键，转成与「进行中」一致的 409
+    if ((err as { code?: string } | null)?.code === 'ER_DUP_ENTRY') {
+      throw new BusinessError(409, '当前有正在进行中的回答，请等待完成后再提问')
+    }
+    throw err
+  }
 
   if (userSeq === 1 && session.title === DEFAULT_TITLE) {
     await chatSessionStore.updateTitle(sessionId, makeTitle(text))

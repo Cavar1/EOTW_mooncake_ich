@@ -10,7 +10,7 @@ import { BusinessError } from './errors.js'
 import type { ChatSnapshot } from './chat.js'
 
 /** SSE 事件名 */
-export type ChatSseEventName = 'snapshot' | 'phase' | 'delta' | 'done' | 'error'
+export type ChatSseEventName = 'snapshot' | 'phase' | 'delta' | 'ping' | 'done' | 'error'
 
 /** SSE 事件 */
 export interface ChatSseEvent {
@@ -40,6 +40,9 @@ export interface AdminChatSessionDetailView {
 
 /** 轮询默认间隔（与流式写 Redis 间隔一致） */
 const DEFAULT_POLL_MS = env.chat.redisFlushMs
+
+/** 空闲心跳间隔：思考阶段可能长时间无正文，需保活避免中间层断开 */
+const DEFAULT_HEARTBEAT_MS = 15_000
 
 /** 睡眠 */
 function sleep(ms: number): Promise<void> {
@@ -81,10 +84,11 @@ export async function assertOwnedMessage(
 export async function* subscribeMessage(
   userId: number,
   messageId: number,
-  options: { pollMs?: number } = {},
+  options: { pollMs?: number; heartbeatMs?: number } = {},
 ): AsyncGenerator<ChatSseEvent> {
   const { message } = await assertOwnedMessage(userId, messageId)
   const pollMs = options.pollMs ?? DEFAULT_POLL_MS
+  const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS
 
   if (message.status !== 'streaming') {
     yield {
@@ -97,8 +101,9 @@ export async function* subscribeMessage(
 
   const key = cacheKeys.chatStreamingMessage(messageId)
   const initial = parseSnapshot(await rawGet(key))
-  let emitted = initial?.content.length ?? 0
+  let emittedLength = initial?.content.length ?? 0
   let lastPhase: ChatPhase = initial?.phase ?? 'thinking'
+  let lastEmit = Date.now()
 
   yield {
     event: 'snapshot',
@@ -115,11 +120,13 @@ export async function* subscribeMessage(
 
     const current = await chatMessageStore.findById(messageId)
     const snapshot = parseSnapshot(await rawGet(key))
+    let emitted = false
 
     if (snapshot) {
-      if (snapshot.content.length < emitted) {
+      if (snapshot.content.length < emittedLength) {
         // 新一轮开始，累积内容被重置（工具往返），整体替换
-        emitted = snapshot.content.length
+        emittedLength = snapshot.content.length
+        emitted = true
         yield {
           event: 'snapshot',
           data: {
@@ -129,15 +136,25 @@ export async function* subscribeMessage(
             status: 'streaming',
           },
         }
-      } else if (snapshot.content.length > emitted) {
-        const content = snapshot.content.slice(emitted)
-        emitted = snapshot.content.length
+      } else if (snapshot.content.length > emittedLength) {
+        const content = snapshot.content.slice(emittedLength)
+        emittedLength = snapshot.content.length
+        emitted = true
         yield { event: 'delta', data: { messageId, content } }
       }
       if (snapshot.phase !== lastPhase) {
         lastPhase = snapshot.phase
+        emitted = true
         yield { event: 'phase', data: { messageId, phase: snapshot.phase } }
       }
+    }
+
+    if (emitted) {
+      lastEmit = Date.now()
+    } else if (Date.now() - lastEmit >= heartbeatMs) {
+      // 长时间无事件（思考阶段）时发心跳，避免中间层按空闲超时断连
+      lastEmit = Date.now()
+      yield { event: 'ping', data: { messageId } }
     }
 
     if (!current || current.status !== 'streaming') {
