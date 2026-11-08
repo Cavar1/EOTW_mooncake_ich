@@ -1,4 +1,4 @@
-/** 路由表：history 模式，首页 / 文档 / 详情 / 问答 / 占位页 */
+/** 路由表：history 模式，首页 / 文档 / 详情 / 问答 / 打卡 */
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
@@ -27,8 +27,7 @@ const router = createRouter({
     {
       path: '/checkin',
       name: 'checkin',
-      component: () => import('../views/ComingSoonView.vue'),
-      meta: { placeholderName: '签到' },
+      component: () => import('../views/CheckinView.vue'),
     },
   ],
 })

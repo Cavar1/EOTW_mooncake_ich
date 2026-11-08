@@ -34,7 +34,7 @@ describe('AppHeader', () => {
     expect(wrapper.text()).toContain('月饼映匠心')
     expect(wrapper.text()).toContain('文章')
     expect(wrapper.text()).toContain('提问')
-    expect(wrapper.text()).toContain('签到')
+    expect(wrapper.text()).toContain('打卡')
     expect(wrapper.text()).toContain('用户')
   })
 

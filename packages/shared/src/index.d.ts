@@ -84,3 +84,30 @@ export interface ChatAskResult {
   messageId: number
   sessionId: number
 }
+
+/** 打卡状态（目标值由后端下发，前端不写死） */
+export interface CheckinStatus {
+  /** 已读完的不同文章数 */
+  readCount: number
+  /** 阅读目标数 */
+  readTarget: number
+  /** 已完成的有效对话数 */
+  chatCount: number
+  /** 对话目标数 */
+  chatTarget: number
+  /** 是否已完成打卡（每人永久一次） */
+  completed: boolean
+  /** 完成打卡时间，未完成为 null */
+  completedTime: string | null
+}
+
+/** 阅读上报结果 */
+export interface CheckinReadResult {
+  /** 上报后已读完的不同文章数 */
+  readCount: number
+}
+
+/** 单篇文档已读状态（文章页「已读完」提示用） */
+export interface CheckinReadState {
+  read: boolean
+}

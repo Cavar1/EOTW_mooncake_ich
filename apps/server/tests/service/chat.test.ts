@@ -37,6 +37,9 @@ vi.mock('../../src/service/chatAudit.js', () => ({
 vi.mock('../../src/service/chatPrompt.js', () => ({
   getEnabledPrompt: vi.fn(),
 }))
+vi.mock('../../src/service/checkin.js', () => ({
+  recordChatDone: vi.fn(),
+}))
 vi.mock('../../src/service/chatTools.js', () => ({
   toolDefinitions: vi.fn(() => []),
   executeTool: vi.fn(),
@@ -49,6 +52,7 @@ vi.mock('../../src/service/llm.js', () => ({
 import * as chatPromptService from '../../src/service/chatPrompt.js'
 import * as chatToolsService from '../../src/service/chatTools.js'
 import * as chatAuditService from '../../src/service/chatAudit.js'
+import * as checkinService from '../../src/service/checkin.js'
 import * as llm from '../../src/service/llm.js'
 import * as redis from '../../src/store/redis.js'
 import * as chatMessageStore from '../../src/store/chatMessage.js'
@@ -249,7 +253,7 @@ describe('service/chat 后台事务', () => {
       toolCalls: [],
     })
 
-    await runConversation(1, 20)
+    await runConversation(7, 1, 20)
 
     const params = vi.mocked(llm.streamRound).mock.calls[0]?.[0]
     expect(params?.messages).toHaveLength(2)
@@ -279,7 +283,7 @@ describe('service/chat 后台事务', () => {
     ])
     vi.mocked(llm.streamRound).mockResolvedValue({ content: '答案', reasoning: '', toolCalls: [] })
 
-    await runConversation(1, 20)
+    await runConversation(7, 1, 20)
 
     const messages = vi.mocked(llm.streamRound).mock.calls[0]?.[0].messages ?? []
     expect(messages[1]).toMatchObject({
@@ -310,7 +314,7 @@ describe('service/chat 后台事务', () => {
       })
       .mockResolvedValueOnce({ content: '最终答案', reasoning: '', toolCalls: [] })
 
-    await runConversation(1, 20)
+    await runConversation(7, 1, 20)
 
     expect(chatToolsService.executeTool).toHaveBeenCalledWith('search_docs', '{"keyword":"莲蓉"}')
     const createdRoles = vi.mocked(chatMessageStore.create).mock.calls.map((call) => call[0].role)
@@ -326,7 +330,7 @@ describe('service/chat 后台事务', () => {
     vi.mocked(chatMessageStore.listBySession).mockResolvedValue([])
     vi.mocked(llm.streamRound).mockRejectedValue(new Error('模型超时'))
 
-    await runConversation(1, 20)
+    await runConversation(7, 1, 20)
 
     expect(chatMessageStore.finish).toHaveBeenCalledWith(
       20,
@@ -346,7 +350,7 @@ describe('service/chat 后台事务', () => {
           })) as never,
       )
 
-      const promise = runConversation(1, 20)
+      const promise = runConversation(7, 1, 20)
       await vi.advanceTimersByTimeAsync(30 * 60_000)
       await promise
 
@@ -369,12 +373,50 @@ describe('service/chat 后台事务', () => {
       return { content: '答案', reasoning: '想', toolCalls: [] }
     }) as never)
 
-    await runConversation(1, 20)
+    await runConversation(7, 1, 20)
 
     expect(redis.rawSet).toHaveBeenCalledWith(
       'chat:msg:20',
       expect.stringContaining('"phase":"writing"'),
     )
+    expect(redis.cacheDel).toHaveBeenCalledWith(['chat:msg:20'])
+  })
+
+  it('事务正常结束时以 (userId, messageId) 记录一次打卡对话', async () => {
+    vi.mocked(chatMessageStore.listBySession).mockResolvedValue([])
+    vi.mocked(llm.streamRound).mockResolvedValue({ content: '答案', reasoning: '', toolCalls: [] })
+
+    await runConversation(7, 1, 20)
+
+    expect(checkinService.recordChatDone).toHaveBeenCalledTimes(1)
+    expect(checkinService.recordChatDone).toHaveBeenCalledWith(7, 20)
+  })
+
+  it('事务中断时不记录打卡对话', async () => {
+    vi.mocked(chatMessageStore.listBySession).mockResolvedValue([])
+    vi.mocked(llm.streamRound).mockRejectedValue(new Error('模型超时'))
+
+    await runConversation(7, 1, 20)
+
+    expect(chatMessageStore.finish).toHaveBeenCalledWith(
+      20,
+      expect.objectContaining({ status: 'aborted' }),
+    )
+    expect(checkinService.recordChatDone).not.toHaveBeenCalled()
+  })
+
+  it('打卡计数抛错时不影响消息落库与事务收尾', async () => {
+    vi.mocked(chatMessageStore.listBySession).mockResolvedValue([])
+    vi.mocked(llm.streamRound).mockResolvedValue({ content: '答案', reasoning: '', toolCalls: [] })
+    vi.mocked(checkinService.recordChatDone).mockRejectedValue(new Error('写入失败'))
+
+    await expect(runConversation(7, 1, 20)).resolves.toBeUndefined()
+
+    expect(chatMessageStore.finish).toHaveBeenCalledWith(
+      20,
+      expect.objectContaining({ content: '答案', status: 'done' }),
+    )
+    expect(chatSessionStore.touch).toHaveBeenCalledWith(1)
     expect(redis.cacheDel).toHaveBeenCalledWith(['chat:msg:20'])
   })
 })

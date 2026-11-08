@@ -1,6 +1,6 @@
-<!-- 文章详情：全分类侧栏 + 独立滚动的居中正文 + 尾部月饼背景 -->
+<!-- 文章详情：全分类侧栏 + 独立滚动的居中正文 + 尾部月饼背景 + 登录用户读完上报 -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import MarkdownRender from 'markstream-vue'
 import 'markstream-vue/index.css'
@@ -8,16 +8,28 @@ import DocSidebar from '../components/DocSidebar.vue'
 import BaseSpinner from '../components/BaseSpinner.vue'
 import { getDoc, getDocBody } from '../api/docs'
 import type { DocSummary } from '../api/docs'
+import { getReadState, reportRead } from '../api/checkin'
+import { useAuthStore } from '../stores/auth'
 import { useDocNavStore } from '../stores/docs'
 import { toast } from '../utils/toast'
 
+/** 判定「滚动到底部」的容差（像素） */
+const BOTTOM_TOLERANCE = 8
+
 const route = useRoute()
+const authStore = useAuthStore()
 const docNavStore = useDocNavStore()
 
 const doc = ref<DocSummary | null>(null)
 const body = ref('')
 const loading = ref(false)
 const loadError = ref('')
+
+/** 正文滚动容器与当前文章的已读完状态 */
+const contentRef = ref<HTMLElement | null>(null)
+const readDone = ref(false)
+/** 本次会话已上报过的文档 id，避免同一篇重复请求 */
+const reportedIds = new Set<number>()
 
 const docId = computed(() => {
   const id = Number(route.params.id)
@@ -49,12 +61,18 @@ async function loadDoc(id: number): Promise<void> {
   loadError.value = ''
   doc.value = null
   body.value = ''
+  readDone.value = false
   try {
     await docNavStore.ensureCategories()
     doc.value = await getDoc(id)
     body.value = await getDocBody(id)
     // 触发侧栏加载该分类下的文章列表
     void docNavStore.ensureDocs(doc.value.docCategoryId)
+    // 先落地已读状态，避免与自动上报互相覆盖
+    await syncReadState(id)
+    await nextTick()
+    // 内容不足一屏时直接视为读完
+    onContentScroll()
   } catch {
     toast.error('文章加载失败，请稍后重试')
     loadError.value = '文章加载失败，请稍后重试'
@@ -62,12 +80,60 @@ async function loadDoc(id: number): Promise<void> {
     loading.value = false
   }
 }
+
+/** 已登录时查询该篇是否已读完（已读状态只置真，不回退） */
+async function syncReadState(id: number): Promise<void> {
+  if (!authStore.loggedIn) return
+  try {
+    const read = await getReadState(id)
+    if (read && docId.value === id) readDone.value = true
+  } catch {
+    // 查询失败不影响阅读，滚动上报会再兜底
+  }
+}
+
+/** 登录用户浏览到底部时上报读完（每篇只报一次） */
+function reportReadIfNeeded(): void {
+  const id = docId.value
+  if (id == null || !authStore.loggedIn || readDone.value || reportedIds.has(id)) return
+  reportedIds.add(id)
+  void reportRead(id)
+    .then(() => {
+      if (docId.value === id) readDone.value = true
+    })
+    .catch(() => {
+      reportedIds.delete(id)
+    })
+}
+
+/** 正文滚动时检查是否到底部 */
+function onContentScroll(): void {
+  const el = contentRef.value
+  if (!el || doc.value === null) return
+  const rest = el.scrollHeight - el.clientHeight - el.scrollTop
+  if (rest <= BOTTOM_TOLERANCE) reportReadIfNeeded()
+}
+
+watch(
+  () => authStore.loggedIn,
+  (loggedIn) => {
+    if (!loggedIn) {
+      readDone.value = false
+      return
+    }
+    const id = docId.value
+    if (id == null) return
+    void syncReadState(id).then(() => {
+      void nextTick(() => onContentScroll())
+    })
+  },
+)
 </script>
 
 <template>
   <div class="doc-page">
     <DocSidebar :active-category-id="doc?.docCategoryId" :active-doc-id="docId" />
-    <article class="doc-page__content">
+    <article ref="contentRef" class="doc-page__content" @scroll="onContentScroll">
       <div v-if="loading && !doc" class="doc-page__loading">
         <BaseSpinner label="正在加载文章…" />
       </div>
@@ -85,6 +151,7 @@ async function loadDoc(id: number): Promise<void> {
               >{{ doc.docReference || doc.docReferenceLink }}</a
             ><template v-else>{{ doc.docReference || '—' }}</template></span
           >
+          <span v-if="readDone" class="doc-page__read">已读完</span>
         </p>
         <div class="doc-page__body">
           <MarkdownRender v-if="body" :content="body" :final="true" />
@@ -144,6 +211,16 @@ async function loadDoc(id: number): Promise<void> {
   margin: 0 0 28px;
   font-size: 13px;
   color: var(--color-text-muted);
+}
+
+/* 已读完标识 */
+.doc-page__read {
+  align-self: center;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--color-primary-deep);
+  border: 1px solid var(--color-primary);
+  border-radius: 999px;
 }
 
 .doc-page__body {

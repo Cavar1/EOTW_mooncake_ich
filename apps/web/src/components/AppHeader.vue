@@ -1,4 +1,4 @@
-<!-- 顶部导航栏：品牌、文章/提问/签到切换、用户登录入口 -->
+<!-- 顶部导航栏：品牌、文章/提问/打卡切换、用户登录入口 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
           >文章</RouterLink
         >
         <RouterLink class="switch" to="/qa">提问</RouterLink>
-        <RouterLink class="switch" to="/checkin">签到</RouterLink>
+        <RouterLink class="switch" to="/checkin">打卡</RouterLink>
       </nav>
     </div>
 

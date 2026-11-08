@@ -183,9 +183,7 @@ function onKeydown(event: KeyboardEvent): void {
             请在左侧选择会话，或新建一个会话开始提问。
           </p>
 
-          <p v-else-if="chatStore.messages.length === 0" class="chat__state">
-            聊聊月饼跟中秋节...
-          </p>
+          <p v-else-if="chatStore.messages.length === 0" class="chat__state">聊聊月饼跟中秋节...</p>
 
           <div v-else class="chat__messages">
             <div

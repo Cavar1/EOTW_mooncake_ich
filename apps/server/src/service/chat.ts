@@ -10,6 +10,7 @@ import { acquireLock, cacheDel, cacheKeys, rawSet } from '../store/redis.js'
 import { isOnTopic } from './chatAudit.js'
 import * as chatPromptService from './chatPrompt.js'
 import { executeTool, toolDefinitions } from './chatTools.js'
+import * as checkinService from './checkin.js'
 import { BusinessError } from './errors.js'
 import type { LlmMessage } from './llm.js'
 import { streamRound } from './llm.js'
@@ -182,7 +183,11 @@ async function writeSnapshot(messageId: number, snapshot: ChatSnapshot): Promise
  * 后台事务：模型收发 + 工具闭环 + 阶段性写 Redis，结束后统一落库。
  * 与 HTTP 请求生命周期无关，客户端断线也会跑完。
  */
-export async function runConversation(sessionId: number, messageId: number): Promise<void> {
+export async function runConversation(
+  userId: number,
+  sessionId: number,
+  messageId: number,
+): Promise<void> {
   const snapshot: ChatSnapshot = {
     content: '',
     reasoning: '',
@@ -297,6 +302,12 @@ export async function runConversation(sessionId: number, messageId: number): Pro
       seq: finalSeq,
     })
     await chatSessionStore.touch(sessionId)
+    // 打卡计数：失败仅告警，不影响对话事务收尾
+    try {
+      await checkinService.recordChatDone(userId, messageId)
+    } catch (checkinErr) {
+      console.error('[chat] 打卡对话计数失败：', checkinErr)
+    }
   } catch (err) {
     console.error(timedOut ? '[chat] 对话超时终止：' : '[chat] 对话事务失败：', err)
     try {
@@ -399,7 +410,7 @@ export async function ask(userId: number, sessionId: number, question: string): 
   await chatSessionStore.touch(sessionId)
 
   // 事务与请求解耦：不 await，后台独立执行
-  void runConversation(sessionId, messageId)
+  void runConversation(userId, sessionId, messageId)
 
   return { messageId, sessionId }
 }
