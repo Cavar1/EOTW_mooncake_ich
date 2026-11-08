@@ -4,7 +4,7 @@ import { adminAdminsRouter } from './admins.js'
 import { adminAuthRouter } from './auth.js'
 import { adminDocCategoriesRouter } from './docCategories.js'
 import { adminDocsRouter } from './docs.js'
-import { adminTokensRouter } from './tokens.js'
+import { adminTokensRouter } from './adminTokens.js'
 import { adminUsersRouter } from './users.js'
 import { adminUserTokensRouter } from './userTokens.js'
 
