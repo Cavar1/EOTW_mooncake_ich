@@ -1,7 +1,8 @@
 /** 请求封装：注入用户令牌、解析统一响应信封、处理鉴权失效（对齐管理端） */
 import type { ApiResponse } from '@mooncake/shared'
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
+/** API 根地址（流式请求复用同一来源） */
+export const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api'
 
 /** 本地存储中保存用户令牌的键 */
 export const TOKEN_STORAGE_KEY = 'mooncake_user_token'
@@ -35,6 +36,11 @@ export function initAuthToken(): void {
 /** 注册鉴权失效回调 */
 export function setUnauthorizedHandler(handler: () => void): void {
   unauthorizedHandler = handler
+}
+
+/** 读取当前内存中的令牌（流式请求需自行注入 Authorization） */
+export function getAuthToken(): string | null {
+  return authToken
 }
 
 /** 接口错误：带 HTTP 状态码与后端提示信息 */

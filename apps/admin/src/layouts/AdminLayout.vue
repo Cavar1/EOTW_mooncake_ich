@@ -52,6 +52,7 @@ const menuOptions: MenuOption[] = [
     key: 'group-data',
     children: [
       { label: '对话记录', key: '/conversations' },
+      { label: '提示词管理', key: '/chat-prompts' },
       { label: '打卡记录', key: '/checkins' },
     ],
   },

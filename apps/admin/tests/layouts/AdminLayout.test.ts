@@ -48,6 +48,7 @@ describe('AdminLayout', () => {
     expect(text).toContain('文档管理')
     expect(text).toContain('管理员管理')
     expect(text).toContain('对话记录')
+    expect(text).toContain('提示词管理')
     expect(text).toContain('打卡记录')
   })
 })

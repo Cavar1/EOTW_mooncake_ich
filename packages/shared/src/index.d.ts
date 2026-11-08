@@ -14,3 +14,71 @@ export interface ApiResponse<T = unknown> {
   /** 业务数据 */
   data: T
 }
+
+/** 对话消息状态：进行中 / 完成 / 中断 */
+export type ChatMessageStatus = 'streaming' | 'done' | 'aborted'
+
+/** 消息阶段（进行中时前端据此显示「想一下」「看看文章」提示） */
+export type ChatPhase = 'thinking' | 'tool' | 'writing'
+
+/** 用户视角的会话 */
+export interface ChatSession {
+  id: number
+  title: string
+  createTime: string
+  updateTime: string
+}
+
+/** 用户视角的消息（已过滤工具行与思维链） */
+export interface ChatMessage {
+  id: number
+  sessionId: number
+  seq: number
+  role: 'user' | 'assistant'
+  content: string
+  status: ChatMessageStatus
+  createTime: string
+}
+
+/** 会话详情（含消息历史） */
+export interface ChatSessionDetail {
+  session: ChatSession
+  messages: ChatMessage[]
+}
+
+/** 管理端视角的消息（含思维链与工具调用全过程，角色含 tool） */
+export interface AdminChatMessage {
+  id: number
+  sessionId: number
+  seq: number
+  role: 'user' | 'assistant' | 'tool'
+  content: string
+  status: ChatMessageStatus
+  createTime: string
+  reasoning: string | null
+  toolCalls: unknown | null
+  toolCallId: string | null
+}
+
+/** 管理端会话详情 */
+export interface AdminChatSessionDetail {
+  session: ChatSession & { userId: number }
+  messages: AdminChatMessage[]
+}
+
+/** 注入提示词 */
+export interface ChatPrompt {
+  id: number
+  promptContent: string
+  enabled: boolean
+  createTime: string
+  creatorId: number
+  updateTime: string
+  updaterId: number
+}
+
+/** 提问受理结果（事务已在后台运行） */
+export interface ChatAskResult {
+  messageId: number
+  sessionId: number
+}

@@ -17,9 +17,9 @@
 | 层     | 技术                                                                                                                  |
 | ------ | --------------------------------------------------------------------------------------------------------------------- |
 | 前端   | Vue 3 + Vite + TypeScript + Pinia + vue-router + Naive UI（仅 admin）+ markstream-vue（仅 web）；admin / web 两个 SPA |
-| 后端   | Express 5 + TypeScript（tsx 运行，ESM）                                                                               |
+| 后端   | Express 5 + TypeScript（tsx 运行，ESM）；openai SDK（OpenAI 兼容协议，接 DeepSeek）                                    |
 | 数据库 | MySQL 8（建表脚本在 `docs/*.sql`）                                                                                    |
-| 缓存   | Redis（node-redis v6，仅作查询缓存，不可用时降级直查 MySQL）                                                          |
+| 缓存   | Redis（node-redis v6，查询缓存与对话进行中消息快照，不可用时降级直查 MySQL）                                          |
 | 工程   | pnpm workspace monorepo；Prettier 统一格式；无 ESLint                                                                 |
 | 测试   | Vitest 4（server：Node + supertest；admin/web：jsdom + @vue/test-utils）                                              |
 
@@ -47,17 +47,25 @@ mooncake-ich/
 
 ## 四、当前状态
 
-**骨架、后端与管理端已成形；前台 web 首页 / 文档浏览 / 登录注册界面已交付，问答与打卡未动工。** 截至 2026-11-08：
+**骨架、后端与管理端已成形；前台 web 首页 / 文档浏览 / 登录注册界面已交付，对话（问答）已交付，打卡未动工。** 截至 2026-11-08：
 
 - [x] monorepo 骨架：三应用可并行启动，`/api/health` 正常
-- [x] 数据库：`docs/*.sql` 下 7 张表（`cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body`、`cake_doc_category`），前台用户与管理员两套独立账号，无角色/权限体系
+- [x] 数据库：`docs/*.sql` 下 10 张表（`cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body`、`cake_doc_category`、`cake_chat_session`、`cake_chat_message`、`cake_chat_prompt`），前台用户与管理员两套独立账号，无角色/权限体系
 - [x] 后端基础：MySQL 连接池（含事务辅助）+ 各表数据访问层；Redis 缓存（cache-aside，失败降级直查、TTL 600 秒可配）
-- [x] 管理端后端：认证、管理员、文档、文档分类、令牌管理（会话分页 / 吊销）、用户管理（CRUD）、用户会话（分页 / 吊销 / 按用户批量吊销）+ `requireAdmin` 鉴权，附 Vitest 测试
-- [x] 前台后端：用户认证（注册 / 登录 / 下线 / 状态）+ 文档浏览（分类、分页、详情、正文），附 Vitest 测试
+- [x] 管理端后端：认证、管理员、文档、文档分类、令牌管理（会话分页 / 吊销）、用户管理（CRUD）、用户会话（分页 / 吊销 / 按用户批量吊销）、对话提示词与对话记录（查看 / 删除）+ `requireAdmin` 鉴权，附 Vitest 测试
+- [x] 前台后端：用户认证（注册 / 登录 / 下线 / 状态）+ 文档浏览（分类、分页、详情、正文）+ 对话问答（多会话、影子 AI 话题审核、流式事务、站内资料检索工具），附 Vitest 测试
 - [x] 令牌机制：两张令牌表含 `expire_time`，签发写入、过期校验、剩余寿命过半滑动续期、登录时清理过期行；TTL 可配（管理端默认 7 天）
-- [x] 管理端前端：登录 + 布局 + 文档 / 分类 / 管理员 / 会话 / 用户 / 用户会话管理（对话、打卡为占位页）；含鉴权守卫、令牌持久化、Naive UI 扁平直角主题
-- [x] 前台前端：首页（`mooncake_bg.jpg` 铺底 + 介绍卡）、文档浏览（分类侧栏 + 文章详情，Markdown 走 markstream-vue，`/docs` 重定向首篇）、登录注册弹窗（自定义插槽版 BaseDialog：提示 / 选择 / 插槽三种用法）、提问 / 签到占位页；含用户令牌持久化与状态恢复
-- [ ] 对话（问答）、打卡功能未动工（计划在其它功能成熟后开始）；前端提问 / 签到已是占位页
+- [x] 管理端前端：登录 + 布局 + 文档 / 分类 / 管理员 / 会话 / 用户 / 用户会话 / 提示词管理 / 对话记录；含鉴权守卫、令牌持久化、Naive UI 扁平直角主题
+- [x] 前台前端：首页（`mooncake_bg.jpg` 铺底 + 介绍卡）、文档浏览（分类侧栏 + 文章详情，Markdown 走 markstream-vue，`/docs` 重定向首篇）、登录注册弹窗（自定义插槽版 BaseDialog：提示 / 选择 / 插槽三种用法）、智能问答（会话列表 + 聊天窗，SSE 流式渲染）；含用户令牌持久化与状态恢复
+- [ ] 打卡功能未动工（计划在其它功能成熟后开始）；前端签到仍是占位页
+
+### 对话系统要点
+
+- 模型接入：OpenAI 兼容协议（DeepSeek），`config/env.ts` 的 `llm.*` 统一配置；主模型默认 `deepseek-flash` 且开启思考模式，影子 AI 默认同款但关闭思考模式。
+- API 与事务解耦：`POST /api/chat/sessions/{id}/messages` 只做归属校验、并发校验、影子审核与落库，随后在进程内拉起后台事务并立即返回 `messageId`；全部流式读取统一走 `GET /api/chat/messages/{id}/stream`（先 Redis 快照、再按间隔轮询增量、结束以数据库为准）。
+- 注入提示词：管理员维护多条、互斥启用一条；每次请求前把启用项临时追加为最后一条 `system` 消息，不落库，用户端与管理端记录均不可见。
+- 站内资料工具：`get_doc_body`（按 id 返回正文）、`search_docs`（关键词 LIKE 计数排序，仅返回基础信息与命中率）。
+- 思维链与工具调用只落库供管理端查看，不对用户端暴露；进行中按 `phase`（thinking / tool / writing）显示「想一下」「看看文章」提示。
 
 ## 五、开发约定
 

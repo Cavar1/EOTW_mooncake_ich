@@ -59,8 +59,14 @@ const router = createRouter({
         {
           path: 'conversations',
           name: 'conversations',
-          component: () => import('../views/PlaceholderView.vue'),
+          component: () => import('../views/ConversationRecordsView.vue'),
           meta: { title: '对话记录' },
+        },
+        {
+          path: 'chat-prompts',
+          name: 'chatPrompts',
+          component: () => import('../views/ChatPromptManageView.vue'),
+          meta: { title: '提示词管理' },
         },
         {
           path: 'checkins',

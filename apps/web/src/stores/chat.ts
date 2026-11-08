@@ -1,0 +1,279 @@
+/** 前台智能问答状态：会话列表、当前会话消息、SSE 流状态与提问动作 */
+import { computed, ref } from 'vue'
+import { defineStore } from 'pinia'
+import type { ChatAskResult, ChatMessage, ChatPhase, ChatSession } from '@mooncake/shared'
+import * as chatApi from '../api/chat'
+
+/** 会话列表一次拉取的数量 */
+const SESSION_PAGE_SIZE = 20
+
+/** 按更新时间倒序排列会话 */
+function sortSessions(list: ChatSession[]): ChatSession[] {
+  return [...list].sort((a, b) => b.updateTime.localeCompare(a.updateTime) || b.id - a.id)
+}
+
+/** 把异常转为可展示的提示文案 */
+function describeError(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}
+
+export const useChatStore = defineStore('chat', () => {
+  const sessions = ref<ChatSession[]>([])
+  const currentSessionId = ref<number | null>(null)
+  const messages = ref<ChatMessage[]>([])
+  /** 当前进行中的阶段（thinking / tool / writing） */
+  const phase = ref<ChatPhase>('thinking')
+  const streaming = ref(false)
+  const loadingSessions = ref(false)
+  const loadingSession = ref(false)
+  /** 当前需要展示的错误提示（审核不通过、加载失败等） */
+  const errorMessage = ref('')
+
+  const currentSession = computed(
+    () => sessions.value.find((item) => item.id === currentSessionId.value) ?? null,
+  )
+
+  /** 流式读取的取消控制器 */
+  let controller: AbortController | null = null
+  /** 流式会话令牌：切换会话或重新提问后旧事件自动失效 */
+  let streamSeq = 0
+
+  /** 把单个会话插入列表（存在则替换），并保持倒序 */
+  function applySession(session: ChatSession): void {
+    const rest = sessions.value.filter((item) => item.id !== session.id)
+    sessions.value = sortSessions([session, ...rest])
+  }
+
+  /** 停掉当前流（不等待收尾，服务端事务仍继续） */
+  function stopStream(): void {
+    streamSeq += 1
+    controller?.abort()
+    controller = null
+    streaming.value = false
+  }
+
+  /** 拉取我的会话列表 */
+  async function loadSessions(): Promise<void> {
+    loadingSessions.value = true
+    try {
+      const page = await chatApi.pageSessions(1, SESSION_PAGE_SIZE)
+      sessions.value = sortSessions(page.list)
+    } catch (error) {
+      errorMessage.value = describeError(error, '会话列表加载失败，请稍后重试')
+    } finally {
+      loadingSessions.value = false
+    }
+  }
+
+  /** 流结束后刷新详情与会话列表（拿到落库正文与新的更新时间） */
+  async function refreshAfterStream(token: number): Promise<void> {
+    const sessionId = currentSessionId.value
+    if (sessionId == null) return
+    try {
+      const detail = await chatApi.getSessionDetail(sessionId)
+      if (token !== streamSeq || sessionId !== currentSessionId.value) return
+      messages.value = detail.messages
+      applySession(detail.session)
+    } catch {
+      // 刷新失败时保留已收到的流式内容，不覆盖已有错误提示
+    }
+    try {
+      const page = await chatApi.pageSessions(1, SESSION_PAGE_SIZE)
+      if (token !== streamSeq) return
+      sessions.value = sortSessions(page.list)
+    } catch {
+      // 会话列表刷新失败不影响当前对话展示
+    }
+  }
+
+  /**
+   * 订阅一条消息的 SSE 输出。snapshot 全量替换正文，delta 追加正文；
+   * 结束后刷新详情，结束时若已切换会话则丢弃旧事件。
+   */
+  async function runStream(messageId: number, resuming = false): Promise<void> {
+    streamSeq += 1
+    const token = streamSeq
+    controller?.abort()
+    const abortController = new AbortController()
+    controller = abortController
+    streaming.value = true
+    if (!resuming) {
+      phase.value = 'thinking'
+    }
+
+    const findMessage = (id: number): ChatMessage | undefined =>
+      messages.value.find((item) => item.id === id)
+
+    try {
+      await chatApi.streamMessage(
+        messageId,
+        {
+          onSnapshot(payload) {
+            if (token !== streamSeq) return
+            const message = findMessage(payload.messageId)
+            if (message) {
+              message.content = payload.content
+              message.status = payload.status
+            }
+            phase.value = payload.phase
+          },
+          onDelta(payload) {
+            if (token !== streamSeq) return
+            const message = findMessage(payload.messageId)
+            if (message) {
+              message.content += payload.content
+            }
+          },
+          onPhase(payload) {
+            if (token !== streamSeq) return
+            phase.value = payload.phase
+          },
+          onDone(payload) {
+            if (token !== streamSeq) return
+            const message = findMessage(payload.messageId)
+            if (message) {
+              message.status = payload.status
+            }
+          },
+          onError(message) {
+            if (token !== streamSeq) return
+            errorMessage.value = message
+          },
+        },
+        abortController.signal,
+      )
+    } catch (error) {
+      if (token === streamSeq) {
+        errorMessage.value = describeError(error, '回答获取失败，请稍后重试')
+      }
+    } finally {
+      if (token !== streamSeq) return
+      streaming.value = false
+      controller = null
+      await refreshAfterStream(token)
+    }
+  }
+
+  /** 加载当前会话详情；若最后一条助手消息仍在进行中，自动续看 */
+  async function loadCurrentSession(): Promise<void> {
+    const sessionId = currentSessionId.value
+    if (sessionId == null) return
+    loadingSession.value = true
+    try {
+      const detail = await chatApi.getSessionDetail(sessionId)
+      if (sessionId !== currentSessionId.value) return
+      messages.value = detail.messages
+      applySession(detail.session)
+      const last = detail.messages[detail.messages.length - 1]
+      if (last?.role === 'assistant' && last.status === 'streaming') {
+        phase.value = 'thinking'
+        loadingSession.value = false
+        await runStream(last.id, true)
+      }
+    } catch (error) {
+      if (sessionId === currentSessionId.value) {
+        errorMessage.value = describeError(error, '会话加载失败，请稍后重试')
+      }
+    } finally {
+      if (sessionId === currentSessionId.value) {
+        loadingSession.value = false
+      }
+    }
+  }
+
+  /** 切换会话 */
+  async function selectSession(id: number): Promise<void> {
+    stopStream()
+    currentSessionId.value = id
+    messages.value = []
+    errorMessage.value = ''
+    await loadCurrentSession()
+  }
+
+  /** 新建会话并进入 */
+  async function createSession(title?: string): Promise<void> {
+    stopStream()
+    errorMessage.value = ''
+    try {
+      const session = await chatApi.createSession(title)
+      applySession(session)
+      currentSessionId.value = session.id
+      messages.value = []
+      phase.value = 'thinking'
+    } catch (error) {
+      errorMessage.value = describeError(error, '新建会话失败，请稍后重试')
+    }
+  }
+
+  /**
+   * 提问：POST 受理拿到 messageId 后立即建立 SSE；
+   * 审核不通过等业务错误只提示，不追加任何消息。
+   */
+  async function sendMessage(content: string): Promise<boolean> {
+    const sessionId = currentSessionId.value
+    const text = content.trim()
+    if (sessionId == null || text === '' || streaming.value) return false
+
+    errorMessage.value = ''
+    let result: ChatAskResult
+    try {
+      result = await chatApi.ask(sessionId, text)
+    } catch (error) {
+      errorMessage.value = describeError(error, '提问失败，请稍后重试')
+      return false
+    }
+
+    const lastSeq = messages.value[messages.value.length - 1]?.seq ?? 0
+    const now = new Date().toISOString()
+    messages.value.push({
+      id: -(lastSeq + 1),
+      sessionId,
+      seq: lastSeq + 1,
+      role: 'user',
+      content: text,
+      status: 'done',
+      createTime: now,
+    })
+    messages.value.push({
+      id: result.messageId,
+      sessionId,
+      seq: lastSeq + 2,
+      role: 'assistant',
+      content: '',
+      status: 'streaming',
+      createTime: now,
+    })
+
+    await runStream(result.messageId)
+    return true
+  }
+
+  /** 退出登录等场景清空所有对话状态 */
+  function reset(): void {
+    stopStream()
+    sessions.value = []
+    currentSessionId.value = null
+    messages.value = []
+    phase.value = 'thinking'
+    loadingSessions.value = false
+    loadingSession.value = false
+    errorMessage.value = ''
+  }
+
+  return {
+    sessions,
+    currentSessionId,
+    currentSession,
+    messages,
+    phase,
+    streaming,
+    loadingSessions,
+    loadingSession,
+    errorMessage,
+    loadSessions,
+    selectSession,
+    createSession,
+    sendMessage,
+    reset,
+  }
+})

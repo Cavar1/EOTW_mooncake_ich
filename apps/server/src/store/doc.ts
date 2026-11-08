@@ -123,6 +123,60 @@ export async function findDetailById(id: number, tx?: TxHelpers): Promise<DocDet
   return queryRow<DocDetailRow>(sql, [id])
 }
 
+/** 关键词搜索命中的文档（仅基础信息 + 命中统计） */
+export interface DocSearchHit {
+  id: number
+  docTitle: string
+  docCategoryId: number
+  docReference: string
+  /** 关键词出现总次数（标题 + 正文） */
+  hits: number
+  /** 命中比例：出现总次数 / 文本总字符数 */
+  hitRate: number
+}
+
+/** 内部：关键词搜索行 */
+interface DocSearchRow extends RowDataPacket {
+  id: number
+  docTitle: string
+  docCategoryId: number
+  docReference: string
+  titleRemoved: number
+  bodyRemoved: number
+  textLength: number
+}
+
+/** 按关键词模糊搜索文档：统计标题与正文中出现次数并倒序取前 limit 条（不返回正文） */
+export async function searchByKeyword(keyword: string, limit: number): Promise<DocSearchHit[]> {
+  const needleLength = [...keyword].length
+  if (needleLength === 0) {
+    return []
+  }
+  const rows = await queryRows<DocSearchRow>(
+    `SELECT d.id, d.doc_title AS docTitle, d.doc_category_id AS docCategoryId,
+      d.doc_reference AS docReference,
+      CHAR_LENGTH(d.doc_title) - CHAR_LENGTH(REPLACE(LOWER(d.doc_title), LOWER(?), '')) AS titleRemoved,
+      CHAR_LENGTH(b.doc_body) - CHAR_LENGTH(REPLACE(LOWER(b.doc_body), LOWER(?), '')) AS bodyRemoved,
+      CHAR_LENGTH(d.doc_title) + CHAR_LENGTH(b.doc_body) AS textLength
+      FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id
+      WHERE d.doc_title LIKE CONCAT('%', ?, '%') OR b.doc_body LIKE CONCAT('%', ?, '%')
+      ORDER BY (titleRemoved + bodyRemoved) DESC, d.id ASC
+      LIMIT ?`,
+    [keyword, keyword, keyword, keyword, limit],
+  )
+  return rows.map((row) => {
+    const hits = Math.floor((row.titleRemoved + row.bodyRemoved) / needleLength)
+    return {
+      id: row.id,
+      docTitle: row.docTitle,
+      docCategoryId: row.docCategoryId,
+      docReference: row.docReference,
+      hits,
+      hitRate: row.textLength > 0 ? Number((hits / row.textLength).toFixed(4)) : 0,
+    }
+  })
+}
+
 /** 新增文档（属性与正文同事务写入），返回完整详情 */
 export async function create(input: DocCreateInput): Promise<DocDetail> {
   return withTransaction(async (tx) => {

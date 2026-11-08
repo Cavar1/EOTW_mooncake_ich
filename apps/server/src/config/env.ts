@@ -26,4 +26,15 @@ export const env = {
     adminTokenTtl: Number(process.env.ADMIN_TOKEN_TTL ?? 604800),
     userTokenTtl: Number(process.env.USER_TOKEN_TTL ?? 604800),
   },
+  llm: {
+    baseUrl: process.env.LLM_BASE_URL ?? 'https://api.deepseek.com',
+    apiKey: process.env.LLM_API_KEY ?? '',
+    model: process.env.LLM_MODEL ?? 'deepseek-flash',
+    shadowModel: process.env.LLM_SHADOW_MODEL ?? 'deepseek-flash',
+    reasoningEffort: process.env.LLM_REASONING_EFFORT ?? 'high',
+  },
+  chat: {
+    redisFlushMs: Number(process.env.CHAT_REDIS_FLUSH_MS ?? 500),
+    searchTopN: Number(process.env.CHAT_SEARCH_TOP_N ?? 5),
+  },
 }

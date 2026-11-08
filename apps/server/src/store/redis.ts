@@ -173,6 +173,33 @@ export async function cacheDelPattern(pattern: string): Promise<void> {
   }
 }
 
+/** 读原始字符串（不做 JSON 解析）：用于对话进行中消息的快照；未命中或不可用返回 null */
+export async function rawGet(key: string): Promise<string | null> {
+  const redis = await getClient()
+  if (!redis) {
+    return null
+  }
+  try {
+    return await redis.get(key)
+  } catch (err) {
+    discard(err, '读取失败')
+    return null
+  }
+}
+
+/** 写原始字符串（不做 JSON 序列化，TTL 取全局缓存 TTL），失败仅告警 */
+export async function rawSet(key: string, value: string): Promise<void> {
+  const redis = await getClient()
+  if (!redis) {
+    return
+  }
+  try {
+    await redis.set(key, value, { EX: env.redis.cacheTtl })
+  } catch (err) {
+    discard(err, '写入失败')
+  }
+}
+
 /** 业务缓存 key 构造（集中管理，避免跨文件拼写不一致） */
 export const cacheKeys = {
   admin: (id: number): string => `admin:${id}`,
@@ -192,4 +219,6 @@ export const cacheKeys = {
   webDocPage: (categoryId: number | undefined, pageNo: number, pageSize: number): string =>
     `doc:web:page:${categoryId ?? 'all'}:${pageNo}:${pageSize}`,
   webDocPagePattern: 'doc:web:page:*',
+  /** 进行中助手消息的累积快照 */
+  chatStreamingMessage: (messageId: number): string => `chat:msg:${messageId}`,
 }

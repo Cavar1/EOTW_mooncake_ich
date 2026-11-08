@@ -1,0 +1,146 @@
+/** 消息读取 service 单元测试：mock 数据层与 Redis，覆盖已完成回放、进行中快照与增量、归属校验 */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('../../src/store/chatMessage.js', () => ({
+  listBySession: vi.fn(),
+  findById: vi.fn(),
+  nextSeq: vi.fn(),
+  create: vi.fn(),
+  finish: vi.fn(),
+  findStreamingByUser: vi.fn(),
+  removeBySession: vi.fn(),
+}))
+vi.mock('../../src/store/chatSession.js', () => ({
+  pageByUser: vi.fn(),
+  pageAll: vi.fn(),
+  findById: vi.fn(),
+  create: vi.fn(),
+  updateTitle: vi.fn(),
+  touch: vi.fn(),
+  remove: vi.fn(),
+}))
+vi.mock('../../src/store/redis.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/store/redis.js')>()),
+  rawGet: vi.fn(),
+}))
+
+import * as chatMessageStore from '../../src/store/chatMessage.js'
+import * as chatSessionStore from '../../src/store/chatSession.js'
+import * as redis from '../../src/store/redis.js'
+import { subscribeMessage } from '../../src/service/chatStream.js'
+import { BusinessError } from '../../src/service/errors.js'
+
+const createTime = new Date('2026-01-01T00:00:00Z')
+
+const session = { id: 1, userId: 7, title: '对话', createTime, updateTime: createTime }
+
+/** 构造消息 */
+function message(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 20,
+    sessionId: 1,
+    seq: 2,
+    role: 'assistant' as const,
+    content: '',
+    reasoning: null,
+    toolCalls: null,
+    toolCallId: null,
+    status: 'streaming' as const,
+    createTime,
+    ...overrides,
+  }
+}
+
+/** 收集生成器产出的全部事件（带最大次数保护） */
+async function collect(
+  gen: AsyncGenerator<{ event: string; data: Record<string, unknown> }>,
+  limit = 20,
+): Promise<{ event: string; data: Record<string, unknown> }[]> {
+  const events: { event: string; data: Record<string, unknown> }[] = []
+  for await (const item of gen) {
+    events.push(item)
+    if (events.length >= limit) {
+      break
+    }
+  }
+  return events
+}
+
+describe('service/chatStream 订阅消息', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(chatSessionStore.findById).mockResolvedValue(session)
+  })
+
+  it('消息不属于当前用户时返回 404', async () => {
+    vi.mocked(chatMessageStore.findById).mockResolvedValue(message())
+    vi.mocked(chatSessionStore.findById).mockResolvedValue({ ...session, userId: 99 })
+
+    await expect(collect(subscribeMessage(7, 20))).rejects.toBeInstanceOf(BusinessError)
+  })
+
+  it('已完成消息直接回放库内容并结束', async () => {
+    vi.mocked(chatMessageStore.findById).mockResolvedValue(
+      message({ status: 'done', content: '完整回答' }),
+    )
+
+    const events = await collect(subscribeMessage(7, 20))
+
+    expect(events.map((item) => item.event)).toEqual(['snapshot', 'done'])
+    expect(events[0]?.data).toMatchObject({ content: '完整回答', status: 'done' })
+    expect(redis.rawGet).not.toHaveBeenCalled()
+  })
+
+  it('进行中消息先推 Redis 快照再推增量与阶段，结束后以库内容收尾', async () => {
+    vi.mocked(chatMessageStore.findById)
+      .mockResolvedValueOnce(message())
+      .mockResolvedValue(message({ status: 'done', content: '你好，月饼' }))
+    vi.mocked(redis.rawGet)
+      .mockResolvedValueOnce(JSON.stringify({ content: '', reasoning: '', phase: 'thinking' }))
+      .mockResolvedValue(
+        JSON.stringify({ content: '你好，月饼', reasoning: '思考', phase: 'writing' }),
+      )
+
+    const events = await collect(subscribeMessage(7, 20, { pollMs: 5 }))
+    const names = events.map((item) => item.event)
+
+    expect(names[0]).toBe('snapshot')
+    expect(events[0]?.data).toMatchObject({ content: '', phase: 'thinking', status: 'streaming' })
+    expect(names).toContain('delta')
+    expect(events.find((item) => item.event === 'delta')?.data).toEqual({
+      messageId: 20,
+      content: '你好，月饼',
+    })
+    expect(names).toContain('phase')
+    expect(names.at(-1)).toBe('done')
+  })
+
+  it('Redis 无快照时仍依靠数据库状态收尾', async () => {
+    vi.mocked(chatMessageStore.findById)
+      .mockResolvedValueOnce(message())
+      .mockResolvedValue(message({ status: 'aborted', content: '半句话' }))
+    vi.mocked(redis.rawGet).mockResolvedValue(null)
+
+    const events = await collect(subscribeMessage(7, 20, { pollMs: 5 }))
+
+    expect(events.map((item) => item.event)).toEqual(['snapshot', 'snapshot', 'done'])
+    expect(events[1]?.data).toMatchObject({ content: '半句话', status: 'aborted' })
+  })
+
+  it('新一轮重置累积内容时整体替换快照', async () => {
+    vi.mocked(chatMessageStore.findById)
+      .mockResolvedValueOnce(message())
+      .mockResolvedValue(message({ status: 'done', content: '最终' }))
+    vi.mocked(redis.rawGet)
+      .mockResolvedValueOnce(
+        JSON.stringify({ content: '我查一下资料', reasoning: '', phase: 'writing' }),
+      )
+      .mockResolvedValue(JSON.stringify({ content: '最终', reasoning: '', phase: 'writing' }))
+
+    const events = await collect(subscribeMessage(7, 20, { pollMs: 5 }))
+    const snapshots = events.filter((item) => item.event === 'snapshot')
+
+    expect(snapshots.length).toBeGreaterThanOrEqual(2)
+    expect(snapshots[1]?.data).toMatchObject({ content: '最终', status: 'streaming' })
+  })
+})

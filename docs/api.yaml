@@ -25,8 +25,8 @@ info:
 
     ## 前台与管理端分离
 
-    - 面向用户端的接口直接挂在根路径：`/auth`、`/doc-categories`、`/docs`、`/conversations`、`/checkins`
-    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/doc-categories`、`/admin/conversations`、`/admin/checkins`、`/admin/admins`、`/admin/tokens`
+    - 面向用户端的接口直接挂在根路径：`/auth`、`/doc-categories`、`/docs`、`/chat`、`/checkins`
+    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/doc-categories`、`/admin/chat/prompts`、`/admin/chat/sessions`、`/admin/checkins`、`/admin/admins`、`/admin/tokens`、`/admin/users`、`/admin/user-tokens`
     - 两类接口相互独立，不共用路径、不共用账号；同一资源的两种读法（读自己 / 读全部）分别存在于两侧
 
     ## 分页
@@ -36,11 +36,14 @@ info:
 
     ## 流式响应
 
-    对话相关接口使用 SSE（`text/event-stream`），每帧格式 `data: <json>\n\n`，事件类型：
+    对话消息统一通过 `GET /chat/messages/{id}/stream` 以 SSE（`text/event-stream`）读取，每帧格式 `event: <name>\ndata: <json>\n\n`，事件类型：
 
-    - `chunk`：内容增量，`{ "type": "chunk", "delta": "..." }`
-    - `done`：结束，`{ "type": "done", "conversation_id": 1, "message_id": 2 }`
-    - `error`：出错，`{ "type": "error", "code": 500, "message": "..." }`
+    - `snapshot`：全量快照 `{ messageId, content, phase, status }`；工具往返开始新一轮时会重置 `content`
+    - `phase`：阶段变化 `{ messageId, phase }`，`phase` 为 `thinking`（思考中）/ `tool`（查资料中）/ `writing`（生成中）
+    - `delta`：正文增量 `{ messageId, content }`
+    - `done`：结束 `{ messageId, status }`，`status` 为 `done` / `aborted`
+
+    提问接口本身不流式：审核通过后立即返回 `messageId`，对话事务在后台独立执行并同步 Redis / 数据库，客户端随后发起流式读取；断线重连可再次读取进行中的消息继续接收。
 
     ## 通用错误码
 
@@ -296,42 +299,17 @@ paths:
           $ref: '#/components/responses/Error'
 
   # ==================== 对话（前台） ====================
-  /conversations:
-    post:
-      tags: [对话]
-      summary: 发起新对话流
-      description: 以 `content` 作为首条消息发起新对话，回答以 SSE 流式返回；对话标题自动截取首条消息。`done` 事件附 `conversation_id` 与 `message_id`。
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [content]
-              properties:
-                content:
-                  type: string
-                  description: 首条提问内容
-      responses:
-        '200':
-          description: SSE 流式回答
-          content:
-            text/event-stream:
-              schema:
-                type: string
-                description: chunk / done / error 事件流，格式见文档头部"流式响应"
-        '401':
-          $ref: '#/components/responses/Error'
+  /chat/sessions:
     get:
       tags: [对话]
-      summary: 分页读自己的对话
-      description: 仅返回当前令牌用户自己的对话。
+      summary: 分页读自己的会话
+      description: 仅返回当前令牌用户自己的会话，按更新时间倒序。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
       responses:
         '200':
-          description: 对话分页列表
+          description: 会话分页列表
           content:
             application/json:
               schema:
@@ -340,27 +318,48 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ConversationPage'
+                        $ref: '#/components/schemas/ChatSessionPage'
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [对话]
+      summary: 新建会话
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title:
+                  type: string
+                  maxLength: 50
+                  description: 会话标题，缺省为「新会话」
+      responses:
+        '200':
+          description: 新建的会话
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ChatSession'
         '401':
           $ref: '#/components/responses/Error'
 
-  /conversations/{id}:
+  /chat/sessions/{id}:
     get:
       tags: [对话]
-      summary: 读一个自己的对话内容（支持流式）
-      description: 仅能读自己的对话，消息按时间升序返回；`stream=true` 时改以 SSE 流式返回（用于续接收进行中的回答）。
+      summary: 读自己的会话详情
+      description: 消息按 `seq` 升序返回；已过滤工具行、思维链与工具调用，仅含 `user` / `assistant` 两种角色。
       parameters:
         - $ref: '#/components/parameters/IdParam'
-        - name: stream
-          in: query
-          required: false
-          description: 为 true 时以 SSE 流式返回
-          schema:
-            type: boolean
-            default: false
       responses:
         '200':
-          description: 对话内容（JSON 或 SSE）
+          description: 会话详情
           content:
             application/json:
               schema:
@@ -369,20 +368,20 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ConversationDetail'
-            text/event-stream:
-              schema:
-                type: string
-        '403':
+                        $ref: '#/components/schemas/ChatSessionDetail'
+        '401':
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
 
-  /conversations/{id}/messages:
+  /chat/sessions/{id}/messages:
     post:
       tags: [对话]
-      summary: 继续已有对话流
-      description: 在**自己的**已有对话中追加提问，回答以 SSE 流式返回。
+      summary: 提问（审核通过后受理）
+      description: |
+        流程：会话归属校验 → 单用户并发校验（已存在进行中的回答返回 409）→ 影子 AI 审核
+        （仅明确回答「是」才放行，否则本条消息作废且不落库）→ 落库用户消息与进行中占位消息
+        → 拉起后台对话事务并立即返回 `messageId`。客户端随后调用 `/chat/messages/{id}/stream` 接收流式内容。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       requestBody:
@@ -395,14 +394,55 @@ paths:
               properties:
                 content:
                   type: string
+                  maxLength: 2000
+                  description: 提问内容
       responses:
         '200':
-          description: SSE 流式回答
+          description: 受理结果
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ChatAskResult'
+        '400':
+          description: 提问为空 / 超长 / 影子审核未通过（仅支持月饼、中秋节相关话题）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          description: 当前有正在进行中的回答
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+
+  /chat/messages/{id}/stream:
+    get:
+      tags: [对话]
+      summary: 流式读取消息（首次与续传共用）
+      description: |
+        仅能读自己会话中的消息。先取 Redis 快照，进行中则按固定间隔轮询增量并以 SSE 持续推送，
+        事务结束后以数据库内容收尾；消息已完成或 Redis 无数据时直接回放数据库内容。
+        事件类型见文档头部「流式响应」。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: SSE 事件流（snapshot / phase / delta / done）
           content:
             text/event-stream:
               schema:
                 type: string
-        '403':
+        '401':
           $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
@@ -839,23 +879,17 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
 
-  /admin/conversations:
+  # ==================== 对话（管理端） ====================
+  /admin/chat/prompts:
     get:
       tags: [管理端]
-      summary: 分页读对话（管理端）
-      description: 可读全部用户的对话，返回更多属性（含 userId）；可用 `user_id` 过滤。
+      summary: 分页读注入提示词
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
-        - name: user_id
-          in: query
-          required: false
-          description: 按用户过滤
-          schema:
-            type: integer
       responses:
         '200':
-          description: 对话分页列表
+          description: 提示词分页列表
           content:
             application/json:
               schema:
@@ -864,34 +898,58 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/AdminConversationPage'
+                        $ref: '#/components/schemas/ChatPromptPage'
+        '401':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [管理端]
+      summary: 新增提示词
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt_content]
+              properties:
+                prompt_content:
+                  type: string
+                  maxLength: 4000
+      responses:
+        '200':
+          description: 新增的提示词（默认未启用）
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ChatPrompt'
+        '400':
+          $ref: '#/components/responses/Error'
         '401':
           $ref: '#/components/responses/Error'
 
-  /admin/conversations/{id}:
-    get:
+  /admin/chat/prompts/disable:
+    put:
       tags: [管理端]
-      summary: 读一个对话内容（管理端）
-      description: 可读任意用户的对话，返回更多属性（含 userId）。
-      parameters:
-        - $ref: '#/components/parameters/IdParam'
+      summary: 停用当前启用的提示词
       responses:
         '200':
-          description: 对话内容
+          description: 停用成功
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponse'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ConversationDetailAdmin'
-        '404':
+                $ref: '#/components/schemas/ApiResponse'
+        '401':
           $ref: '#/components/responses/Error'
+
+  /admin/chat/prompts/{id}:
     put:
       tags: [管理端]
-      summary: 修改对话
+      summary: 修改提示词内容
       parameters:
         - $ref: '#/components/parameters/IdParam'
       requestBody:
@@ -900,12 +958,14 @@ paths:
           application/json:
             schema:
               type: object
+              required: [prompt_content]
               properties:
-                title:
+                prompt_content:
                   type: string
+                  maxLength: 4000
       responses:
         '200':
-          description: 修改成功
+          description: 修改后的提示词
           content:
             application/json:
               schema:
@@ -914,17 +974,112 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ConversationAdmin'
+                        $ref: '#/components/schemas/ChatPrompt'
+        '400':
+          $ref: '#/components/responses/Error'
         '404':
           $ref: '#/components/responses/Error'
     delete:
       tags: [管理端]
-      summary: 删除对话
+      summary: 删除提示词
+      description: 启用中的提示词不可删除（返回 400），需先停用。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
         '200':
-          description: 删除成功（含对话下全部消息）
+          description: 删除成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/chat/prompts/{id}/enable:
+    put:
+      tags: [管理端]
+      summary: 启用提示词
+      description: 互斥启用，全表至多一条处于启用状态。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 启用后的提示词
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ChatPrompt'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /admin/chat/sessions:
+    get:
+      tags: [管理端]
+      summary: 分页读对话记录（管理端）
+      description: 可读全部用户的会话，按更新时间倒序；可用 `userId` 过滤。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: userId
+          in: query
+          required: false
+          description: 按用户过滤
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 会话分页列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminChatSessionPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /admin/chat/sessions/{id}:
+    get:
+      tags: [管理端]
+      summary: 读对话记录详情（管理端）
+      description: 返回全部消息，含 `tool` 角色行、思维链（reasoning）、工具调用（toolCalls）与消息状态。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 会话详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminChatSessionDetail'
+        '404':
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [管理端]
+      summary: 删除对话记录
+      description: 会话及其全部消息一并删除（外键级联）。
+      parameters:
+        - $ref: '#/components/parameters/IdParam'
+      responses:
+        '200':
+          description: 删除成功
           content:
             application/json:
               schema:
@@ -1750,84 +1905,158 @@ components:
           type: integer
 
     # ---------- 对话 ----------
-    ConversationSummary:
+    ChatSession:
       type: object
-      description: 对话有限属性（前台，仅自己）
+      description: 对话会话（前台，仅自己）
       properties:
         id:
           type: integer
         title:
           type: string
+          maxLength: 50
         createTime:
           type: string
           format: date-time
         updateTime:
           type: string
           format: date-time
-    ConversationAdmin:
-      description: 对话更多属性（管理端，含 userId）
+    AdminChatSession:
+      description: 对话会话（管理端，含 userId）
       allOf:
-        - $ref: '#/components/schemas/ConversationSummary'
+        - $ref: '#/components/schemas/ChatSession'
         - type: object
           properties:
             userId:
               type: integer
-    Message:
+    ChatMessage:
       type: object
-      description: 对话消息
+      description: 对话消息（前台，已过滤工具行与思维链）
       properties:
         id:
           type: integer
+        sessionId:
+          type: integer
+        seq:
+          type: integer
+          description: 会话内序号
         role:
           type: string
           enum: [user, assistant]
         content:
           type: string
+        status:
+          type: string
+          enum: [streaming, done, aborted]
+          description: 仅 assistant 有意义
         createTime:
           type: string
           format: date-time
-    ConversationDetail:
-      description: 对话内容（前台，仅自己）
+    AdminChatMessage:
+      description: 对话消息（管理端，含思维链与工具调用全过程）
       allOf:
-        - $ref: '#/components/schemas/ConversationSummary'
+        - $ref: '#/components/schemas/ChatMessage'
         - type: object
           properties:
-            messages:
-              type: array
-              items:
-                $ref: '#/components/schemas/Message'
-    ConversationDetailAdmin:
-      description: 对话内容（管理端，含更多属性）
-      allOf:
-        - $ref: '#/components/schemas/ConversationAdmin'
-        - type: object
-          properties:
-            messages:
-              type: array
-              items:
-                $ref: '#/components/schemas/Message'
-    ConversationPage:
+            role:
+              type: string
+              enum: [user, assistant, tool]
+            reasoning:
+              type: string
+              nullable: true
+              description: 思维链（仅 assistant）
+            toolCalls:
+              nullable: true
+              description: 模型发起的工具调用数组（仅 assistant 的中间轮）
+            toolCallId:
+              type: string
+              nullable: true
+              description: 工具结果对应的调用 id（仅 tool）
+    ChatSessionDetail:
+      description: 会话详情（前台）
       type: object
-      description: 前台对话分页（仅自己）
+      properties:
+        session:
+          $ref: '#/components/schemas/ChatSession'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+    AdminChatSessionDetail:
+      description: 会话详情（管理端）
+      type: object
+      properties:
+        session:
+          $ref: '#/components/schemas/AdminChatSession'
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminChatMessage'
+    ChatSessionPage:
+      type: object
+      description: 前台会话分页
       properties:
         list:
           type: array
           items:
-            $ref: '#/components/schemas/ConversationSummary'
+            $ref: '#/components/schemas/ChatSession'
         total:
           type: integer
         page:
           type: integer
         pageSize:
           type: integer
-    AdminConversationPage:
+    AdminChatSessionPage:
       type: object
-      description: 管理端对话分页
+      description: 管理端会话分页
       properties:
         list:
           type: array
           items:
-            $ref: '#/components/schemas/ConversationAdmin'
+            $ref: '#/components/schemas/AdminChatSession'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+    ChatAskResult:
+      type: object
+      description: 提问受理结果（对话事务已在后台运行）
+      properties:
+        messageId:
+          type: integer
+          description: 进行中的助手消息 id，用于流式读取
+        sessionId:
+          type: integer
+    ChatPrompt:
+      type: object
+      description: 注入提示词
+      properties:
+        id:
+          type: integer
+        promptContent:
+          type: string
+        enabled:
+          type: boolean
+          description: 是否启用（全表至多一条为 true）
+        createTime:
+          type: string
+          format: date-time
+        creatorId:
+          type: integer
+        updateTime:
+          type: string
+          format: date-time
+        updaterId:
+          type: integer
+    ChatPromptPage:
+      type: object
+      description: 提示词分页
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatPrompt'
         total:
           type: integer
         page:
