@@ -135,10 +135,6 @@ export const useChatStore = defineStore('chat', () => {
               message.status = payload.status
             }
           },
-          onError(message) {
-            if (token !== streamSeq) return
-            errorMessage.value = message
-          },
         },
         abortController.signal,
       )

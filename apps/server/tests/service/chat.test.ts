@@ -17,12 +17,19 @@ vi.mock('../../src/store/chatSession.js', () => ({
   create: vi.fn(),
   updateTitle: vi.fn(),
   touch: vi.fn(),
+  ban: vi.fn(),
   remove: vi.fn(),
+}))
+vi.mock('../../src/store/db.js', () => ({
+  withTransaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) =>
+    fn({ queryRows: vi.fn(), queryRow: vi.fn(), execute: vi.fn() }),
+  ),
 }))
 vi.mock('../../src/store/redis.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/store/redis.js')>()),
   rawSet: vi.fn(),
   cacheDel: vi.fn(),
+  acquireLock: vi.fn(),
 }))
 vi.mock('../../src/service/chatAudit.js', () => ({
   isOnTopic: vi.fn(),
@@ -55,6 +62,7 @@ const session = {
   id: 1,
   userId: 7,
   title: '新会话',
+  banned: false,
   createTime,
   updateTime: createTime,
 }
@@ -91,6 +99,7 @@ describe('service/chat 提问受理', () => {
     vi.mocked(chatMessageStore.listBySession).mockResolvedValue([])
     vi.mocked(chatAuditService.isOnTopic).mockResolvedValue(true)
     vi.mocked(chatPromptService.getEnabledPrompt).mockResolvedValue(null)
+    vi.mocked(redis.acquireLock).mockResolvedValue(true)
     vi.mocked(llm.streamRound).mockImplementation((async (
       params: Parameters<typeof llm.streamRound>[0],
     ) => {
@@ -146,11 +155,36 @@ describe('service/chat 提问受理', () => {
     expect(chatMessageStore.create).toHaveBeenNthCalledWith(
       1,
       expect.objectContaining({ role: 'user', content: '广式月饼有哪些？', status: 'done' }),
+      expect.anything(),
     )
     expect(chatMessageStore.create).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({ role: 'assistant', status: 'streaming' }),
+      expect.anything(),
     )
+    await flushAsync()
+  })
+
+  it('会话已封禁时返回 403 且不审核', async () => {
+    vi.mocked(chatSessionStore.findById).mockResolvedValue({ ...session, banned: true })
+
+    await expect(ask(7, 1, '月饼怎么做')).rejects.toMatchObject({ code: 403 })
+    expect(chatAuditService.isOnTopic).not.toHaveBeenCalled()
+    expect(chatMessageStore.create).not.toHaveBeenCalled()
+  })
+
+  it('提问锁被占用时返回 409 且不审核', async () => {
+    vi.mocked(redis.acquireLock).mockResolvedValue(false)
+
+    await expect(ask(7, 1, '月饼怎么做')).rejects.toMatchObject({ code: 409 })
+    expect(chatAuditService.isOnTopic).not.toHaveBeenCalled()
+    expect(chatMessageStore.create).not.toHaveBeenCalled()
+  })
+
+  it('受理结束后释放提问锁', async () => {
+    await ask(7, 1, '月饼怎么做')
+
+    expect(redis.cacheDel).toHaveBeenCalledWith(['chat:ask-lock:7'])
     await flushAsync()
   })
 
@@ -298,6 +332,32 @@ describe('service/chat 后台事务', () => {
       20,
       expect.objectContaining({ status: 'aborted' }),
     )
+    expect(chatSessionStore.ban).not.toHaveBeenCalled()
+  })
+
+  it('看门狗超时后中断事务、落库 aborted 并封禁会话', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(chatMessageStore.listBySession).mockResolvedValue([])
+      vi.mocked(llm.streamRound).mockImplementation(
+        ((params: Parameters<typeof llm.streamRound>[0]) =>
+          new Promise((_, reject) => {
+            params.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+          })) as never,
+      )
+
+      const promise = runConversation(1, 20)
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      await promise
+
+      expect(chatMessageStore.finish).toHaveBeenCalledWith(
+        20,
+        expect.objectContaining({ status: 'aborted' }),
+      )
+      expect(chatSessionStore.ban).toHaveBeenCalledWith(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('运行期间把快照写入 Redis，结束时清理', async () => {

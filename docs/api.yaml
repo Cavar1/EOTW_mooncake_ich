@@ -417,6 +417,12 @@ paths:
                 $ref: '#/components/schemas/ApiResponse'
         '401':
           $ref: '#/components/responses/Error'
+        '403':
+          description: 会话已封禁（对话超时终止，请新建会话）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
         '404':
           $ref: '#/components/responses/Error'
         '409':
@@ -1915,6 +1921,9 @@ components:
         title:
           type: string
           maxLength: 50
+        banned:
+          type: boolean
+          description: 是否已封禁（对话超时终止后不可再提问，提问返回 403）
         createTime:
           type: string
           format: date-time

@@ -18,6 +18,8 @@ export interface ChatSession {
   id: number
   userId: number
   title: string
+  /** 是否已封禁（对话超时终止） */
+  banned: boolean
   createTime: string
   updateTime: string
 }

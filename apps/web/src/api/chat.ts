@@ -48,8 +48,6 @@ export interface ChatStreamHandlers {
   onDelta?: (payload: ChatDeltaPayload) => void
   onPhase?: (payload: ChatPhasePayload) => void
   onDone?: (payload: ChatDonePayload) => void
-  /** 服务端推送 error 事件时触发 */
-  onError?: (message: string) => void
 }
 
 /** 分页读我的会话 */
@@ -140,11 +138,6 @@ function dispatchChunk(chunk: string, handlers: ChatStreamHandlers): void {
     case 'done':
       handlers.onDone?.(data as ChatDonePayload)
       break
-    case 'error': {
-      const message = (data as { message?: unknown }).message
-      handlers.onError?.(typeof message === 'string' && message ? message : '回答生成失败')
-      break
-    }
   }
 }
 

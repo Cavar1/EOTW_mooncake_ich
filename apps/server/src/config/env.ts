@@ -36,5 +36,9 @@ export const env = {
   chat: {
     redisFlushMs: Number(process.env.CHAT_REDIS_FLUSH_MS ?? 500),
     searchTopN: Number(process.env.CHAT_SEARCH_TOP_N ?? 5),
+    /** 单条回答最长活跃时长，超时中断事务并封禁会话 */
+    maxStreamingMs: Number(process.env.CHAT_MAX_STREAMING_MS ?? 30 * 60_000),
+    /** 用户级提问锁 TTL（秒），覆盖受理期（审核 + 落库） */
+    askLockTtlSec: Number(process.env.CHAT_ASK_LOCK_TTL_SEC ?? 60),
   },
 }

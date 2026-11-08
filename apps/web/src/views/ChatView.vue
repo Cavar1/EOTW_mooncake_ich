@@ -21,6 +21,7 @@ const canSend = computed(
   () =>
     authStore.loggedIn &&
     chatStore.currentSessionId != null &&
+    !chatStore.currentSession?.banned &&
     !chatStore.streaming &&
     !chatStore.loadingSession &&
     draft.value.trim().length > 0,
@@ -186,12 +187,19 @@ function onKeydown(event: KeyboardEvent): void {
         </div>
 
         <footer class="chat__composer">
+          <p v-if="chatStore.currentSession?.banned" class="chat__notice" role="alert">
+            该会话已终止，请新建会话继续提问。
+          </p>
           <textarea
             v-model="draft"
             class="chat__input"
             rows="3"
             placeholder="问问月饼或中秋的事…"
-            :disabled="chatStore.streaming || chatStore.currentSessionId == null"
+            :disabled="
+              chatStore.streaming ||
+              chatStore.currentSessionId == null ||
+              chatStore.currentSession?.banned
+            "
             @keydown="onKeydown"
           ></textarea>
           <div class="chat__composer-foot">

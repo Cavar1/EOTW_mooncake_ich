@@ -25,6 +25,7 @@ const sessionRow = {
   id: 11,
   userId: 7,
   title: '广式月饼制作技艺',
+  banned: false,
   createTime: '2026-11-05T01:00:00.000Z',
   updateTime: '2026-11-05T02:00:00.000Z',
 }

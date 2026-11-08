@@ -7,6 +7,8 @@ export interface ChatSessionEntity {
   id: number
   userId: number
   title: string
+  /** 是否已封禁（对话超时终止后不可再提问） */
+  banned: boolean
   createTime: Date
   updateTime: Date
 }
@@ -28,7 +30,7 @@ interface TotalRow extends RowDataPacket {
 }
 
 /** 基础查询 */
-const SESSION_SELECT = `SELECT id, user_id AS userId, title, create_time AS createTime,
+const SESSION_SELECT = `SELECT id, user_id AS userId, title, banned, create_time AS createTime,
   update_time AS updateTime FROM cake_chat_session`
 
 /** 按用户分页查会话（按更新时间倒序） */
@@ -102,6 +104,11 @@ export async function touch(id: number, tx?: TxHelpers): Promise<void> {
     'UPDATE cake_chat_session SET update_time = CURRENT_TIMESTAMP WHERE id = ?',
     [id],
   )
+}
+
+/** 封禁会话（对话超时终止后不可再提问） */
+export async function ban(id: number): Promise<void> {
+  await execute('UPDATE cake_chat_session SET banned = 1 WHERE id = ?', [id])
 }
 
 /** 按主键删除会话 */

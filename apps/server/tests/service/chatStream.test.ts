@@ -32,7 +32,14 @@ import { BusinessError } from '../../src/service/errors.js'
 
 const createTime = new Date('2026-01-01T00:00:00Z')
 
-const session = { id: 1, userId: 7, title: '对话', createTime, updateTime: createTime }
+const session = {
+  id: 1,
+  userId: 7,
+  title: '对话',
+  banned: false,
+  createTime,
+  updateTime: createTime,
+}
 
 /** 构造消息 */
 function message(overrides: Record<string, unknown> = {}) {
@@ -96,9 +103,23 @@ describe('service/chatStream 订阅消息', () => {
       .mockResolvedValueOnce(message())
       .mockResolvedValue(message({ status: 'done', content: '你好，月饼' }))
     vi.mocked(redis.rawGet)
-      .mockResolvedValueOnce(JSON.stringify({ content: '', reasoning: '', phase: 'thinking' }))
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          content: '',
+          reasoning: '',
+          phase: 'thinking',
+          status: 'streaming',
+          round: 0,
+        }),
+      )
       .mockResolvedValue(
-        JSON.stringify({ content: '你好，月饼', reasoning: '思考', phase: 'writing' }),
+        JSON.stringify({
+          content: '你好，月饼',
+          reasoning: '思考',
+          phase: 'writing',
+          status: 'streaming',
+          round: 0,
+        }),
       )
 
     const events = await collect(subscribeMessage(7, 20, { pollMs: 5 }))
@@ -148,14 +169,71 @@ describe('service/chatStream 订阅消息', () => {
       .mockResolvedValue(message({ status: 'done', content: '最终' }))
     vi.mocked(redis.rawGet)
       .mockResolvedValueOnce(
-        JSON.stringify({ content: '我查一下资料', reasoning: '', phase: 'writing' }),
+        JSON.stringify({
+          content: '我查一下资料',
+          reasoning: '',
+          phase: 'writing',
+          status: 'streaming',
+          round: 0,
+        }),
       )
-      .mockResolvedValue(JSON.stringify({ content: '最终', reasoning: '', phase: 'writing' }))
+      .mockResolvedValue(
+        JSON.stringify({
+          content: '最终',
+          reasoning: '',
+          phase: 'writing',
+          status: 'streaming',
+          round: 1,
+        }),
+      )
 
     const events = await collect(subscribeMessage(7, 20, { pollMs: 5 }))
     const snapshots = events.filter((item) => item.event === 'snapshot')
 
     expect(snapshots.length).toBeGreaterThanOrEqual(2)
     expect(snapshots[1]?.data).toMatchObject({ content: '最终', status: 'streaming' })
+  })
+
+  it('新轮次内容长度恰好相等时也按轮次整体替换', async () => {
+    vi.mocked(chatMessageStore.findById)
+      .mockResolvedValueOnce(message())
+      .mockResolvedValue(message({ status: 'done', content: '乙乙' }))
+    vi.mocked(redis.rawGet)
+      .mockResolvedValueOnce(
+        JSON.stringify({
+          content: '甲甲',
+          reasoning: '',
+          phase: 'writing',
+          status: 'streaming',
+          round: 0,
+        }),
+      )
+      .mockResolvedValue(
+        JSON.stringify({
+          content: '乙乙',
+          reasoning: '',
+          phase: 'writing',
+          status: 'streaming',
+          round: 1,
+        }),
+      )
+
+    const events = await collect(subscribeMessage(7, 20, { pollMs: 5 }))
+    const snapshots = events.filter((item) => item.event === 'snapshot')
+
+    expect(snapshots[1]?.data).toMatchObject({ content: '乙乙', status: 'streaming' })
+    expect(events.filter((item) => item.event === 'delta')).toHaveLength(0)
+  })
+
+  it('畸形快照按无快照处理，不崩溃', async () => {
+    vi.mocked(chatMessageStore.findById)
+      .mockResolvedValueOnce(message())
+      .mockResolvedValue(message({ status: 'done', content: '完成' }))
+    vi.mocked(redis.rawGet).mockResolvedValue(JSON.stringify({ phase: 'writing' }))
+
+    const events = await collect(subscribeMessage(7, 20, { pollMs: 5 }))
+
+    expect(events.at(-1)?.event).toBe('done')
+    expect(events.at(-1)?.data).toMatchObject({ status: 'done' })
   })
 })

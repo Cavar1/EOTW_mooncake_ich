@@ -10,7 +10,7 @@ import { BusinessError } from './errors.js'
 import type { ChatSnapshot } from './chat.js'
 
 /** SSE 事件名 */
-export type ChatSseEventName = 'snapshot' | 'phase' | 'delta' | 'ping' | 'done' | 'error'
+export type ChatSseEventName = 'snapshot' | 'phase' | 'delta' | 'ping' | 'done'
 
 /** SSE 事件 */
 export interface ChatSseEvent {
@@ -49,13 +49,29 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-/** 解析 Redis 快照，非法内容视为无快照 */
+/** 解析 Redis 快照，非法内容或缺字段视为无快照；round 缺失按 0 处理（兼容旧格式） */
 function parseSnapshot(raw: string | null): ChatSnapshot | null {
   if (!raw) {
     return null
   }
   try {
-    return JSON.parse(raw) as ChatSnapshot
+    const parsed = JSON.parse(raw) as Partial<ChatSnapshot> | null
+    if (
+      !parsed ||
+      typeof parsed.content !== 'string' ||
+      typeof parsed.reasoning !== 'string' ||
+      !['thinking', 'tool', 'writing'].includes(parsed.phase as string) ||
+      !['streaming', 'done', 'aborted'].includes(parsed.status as string)
+    ) {
+      return null
+    }
+    return {
+      content: parsed.content,
+      reasoning: parsed.reasoning,
+      phase: parsed.phase as ChatSnapshot['phase'],
+      status: parsed.status as ChatSnapshot['status'],
+      round: typeof parsed.round === 'number' ? parsed.round : 0,
+    }
   } catch {
     return null
   }
@@ -103,6 +119,7 @@ export async function* subscribeMessage(
   const initial = parseSnapshot(await rawGet(key))
   let emittedLength = initial?.content.length ?? 0
   let lastPhase: ChatPhase = initial?.phase ?? 'thinking'
+  let lastRound = initial?.round ?? 0
   let lastEmit = Date.now()
 
   yield {
@@ -123,8 +140,9 @@ export async function* subscribeMessage(
     let emitted = false
 
     if (snapshot) {
-      if (snapshot.content.length < emittedLength) {
-        // 新一轮开始，累积内容被重置（工具往返），整体替换
+      if (snapshot.round !== lastRound || snapshot.content.length < emittedLength) {
+        // 新一轮开始（工具往返），累积内容被重置，整体替换；按轮次识别，不依赖长度比较
+        lastRound = snapshot.round
         emittedLength = snapshot.content.length
         emitted = true
         yield {

@@ -5,7 +5,8 @@ import * as chatMessageStore from '../store/chatMessage.js'
 import type { ChatMessageEntity, ChatMessageStatus } from '../store/chatMessage.js'
 import * as chatSessionStore from '../store/chatSession.js'
 import type { ChatSessionEntity, ChatSessionPage } from '../store/chatSession.js'
-import { cacheDel, cacheKeys, rawSet } from '../store/redis.js'
+import { withTransaction } from '../store/db.js'
+import { acquireLock, cacheDel, cacheKeys, rawSet } from '../store/redis.js'
 import { isOnTopic } from './chatAudit.js'
 import * as chatPromptService from './chatPrompt.js'
 import { executeTool, toolDefinitions } from './chatTools.js'
@@ -29,6 +30,7 @@ const MAX_TOOL_ROUNDS = 8
 export interface ChatSessionView {
   id: number
   title: string
+  banned: boolean
   createTime: Date
   updateTime: Date
 }
@@ -62,6 +64,8 @@ export interface ChatSnapshot {
   reasoning: string
   phase: ChatPhase
   status: ChatMessageStatus
+  /** 工具往返轮次：订阅端据此识别内容重置，避免按长度比较漏判 */
+  round: number
 }
 
 /** 裁剪为前台形状 */
@@ -69,6 +73,7 @@ function toSessionView(session: ChatSessionEntity): ChatSessionView {
   return {
     id: session.id,
     title: session.title,
+    banned: session.banned,
     createTime: session.createTime,
     updateTime: session.updateTime,
   }
@@ -137,12 +142,12 @@ function makeTitle(question: string): string {
   return chars.length > TITLE_MAX_CHARS ? chars.slice(0, TITLE_MAX_CHARS).join('') : firstLine
 }
 
-/** 从数据库重建上下文（跳过工具行以外的流式占位消息与进行中的消息） */
+/** 从数据库重建上下文（跳过工具行以外的流式占位消息、进行中的消息与中断的残缺回答） */
 async function buildContext(sessionId: number, excludeMessageId: number): Promise<LlmMessage[]> {
   const rows = await chatMessageStore.listBySession(sessionId)
   const messages: LlmMessage[] = []
   for (const row of rows) {
-    if (row.id === excludeMessageId || row.status === 'streaming') {
+    if (row.id === excludeMessageId || row.status === 'streaming' || row.status === 'aborted') {
       continue
     }
     if (row.role === 'user') {
@@ -183,7 +188,15 @@ export async function runConversation(sessionId: number, messageId: number): Pro
     reasoning: '',
     phase: 'thinking',
     status: 'streaming',
+    round: 0,
   }
+  // 看门狗：单条回答最长活跃 env.chat.maxStreamingMs，超时中断流并封禁会话
+  const controller = new AbortController()
+  let timedOut = false
+  const watchdog = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, env.chat.maxStreamingMs)
   let lastFlush = 0
   let roundHasToolCall = false
   const flushIfNeeded = async (force: boolean): Promise<void> => {
@@ -204,6 +217,7 @@ export async function runConversation(sessionId: number, messageId: number): Pro
       snapshot.content = ''
       snapshot.reasoning = ''
       snapshot.phase = 'thinking'
+      snapshot.round = round
 
       const context = await buildContext(sessionId, messageId)
       const prompt = await chatPromptService.getEnabledPrompt()
@@ -217,6 +231,7 @@ export async function runConversation(sessionId: number, messageId: number): Pro
         messages,
         tools,
         thinking: true,
+        signal: controller.signal,
         onDelta: async (delta) => {
           if (delta.content) {
             snapshot.content += delta.content
@@ -283,7 +298,7 @@ export async function runConversation(sessionId: number, messageId: number): Pro
     })
     await chatSessionStore.touch(sessionId)
   } catch (err) {
-    console.error('[chat] 对话事务失败：', err)
+    console.error(timedOut ? '[chat] 对话超时终止：' : '[chat] 对话事务失败：', err)
     try {
       const abortedSeq = await chatMessageStore.nextSeq(sessionId)
       await chatMessageStore.finish(messageId, {
@@ -293,18 +308,22 @@ export async function runConversation(sessionId: number, messageId: number): Pro
         status: 'aborted',
         seq: abortedSeq,
       })
+      if (timedOut) {
+        await chatSessionStore.ban(sessionId)
+      }
       await chatSessionStore.touch(sessionId)
     } catch (innerErr) {
       console.error('[chat] 中断状态落库失败：', innerErr)
     }
   } finally {
+    clearTimeout(watchdog)
     // 事务结束以数据库为准，清掉进行中快照
     await cacheDel([cacheKeys.chatStreamingMessage(messageId)])
   }
 }
 
 /**
- * 受理提问：校验会话与并发 → 影子审核 → 落库消息 → 拉起后台事务 → 立即返回 messageId。
+ * 受理提问：校验会话与封禁 → 用户级锁防并发 → 影子审核 → 事务落库消息 → 拉起后台事务 → 立即返回 messageId。
  * 审核不通过仅拒绝本条消息（不落库），会话保留。
  */
 export async function ask(userId: number, sessionId: number, question: string): Promise<AskResult> {
@@ -317,33 +336,51 @@ export async function ask(userId: number, sessionId: number, question: string): 
   }
 
   const session = await assertOwnedSession(userId, sessionId)
-
-  const streamingId = await chatMessageStore.findStreamingByUser(userId)
-  if (streamingId !== null) {
-    throw new BusinessError(409, '当前有正在进行中的回答，请等待完成后再提问')
+  if (session.banned) {
+    throw new BusinessError(403, '该会话已终止，请新建会话')
   }
 
-  if (!(await isOnTopic(text))) {
-    throw new BusinessError(400, '仅支持月饼、中秋节相关话题，请重新提问')
+  // 用户级锁：检查与落库之间隔着审核 LLM 调用，窗口太大，单靠唯一键兜底拦不住跨会话并发
+  const lockKey = cacheKeys.chatAskLock(userId)
+  if (!(await acquireLock(lockKey, env.chat.askLockTtlSec))) {
+    throw new BusinessError(409, '当前有正在进行中的回答，请等待完成后再提问')
   }
 
   let userSeq = 0
   let messageId = 0
   try {
-    userSeq = await chatMessageStore.nextSeq(sessionId)
-    await chatMessageStore.create({
-      sessionId,
-      seq: userSeq,
-      role: 'user',
-      content: text,
-      status: 'done',
-    })
-    messageId = await chatMessageStore.create({
-      sessionId,
-      seq: userSeq + 1,
-      role: 'assistant',
-      content: '',
-      status: 'streaming',
+    const streamingId = await chatMessageStore.findStreamingByUser(userId)
+    if (streamingId !== null) {
+      throw new BusinessError(409, '当前有正在进行中的回答，请等待完成后再提问')
+    }
+
+    if (!(await isOnTopic(text))) {
+      throw new BusinessError(400, '仅支持月饼、中秋节相关话题，请重新提问')
+    }
+
+    // 同事务落库 user 与 assistant 占位：assistant 撞唯一键时 user 一并回滚，不留孤儿消息
+    await withTransaction(async (tx) => {
+      userSeq = await chatMessageStore.nextSeq(sessionId, tx)
+      await chatMessageStore.create(
+        {
+          sessionId,
+          seq: userSeq,
+          role: 'user',
+          content: text,
+          status: 'done',
+        },
+        tx,
+      )
+      messageId = await chatMessageStore.create(
+        {
+          sessionId,
+          seq: userSeq + 1,
+          role: 'assistant',
+          content: '',
+          status: 'streaming',
+        },
+        tx,
+      )
     })
   } catch (err) {
     // 同一会话并发提问会撞 (session_id, seq) 唯一键，转成与「进行中」一致的 409
@@ -351,6 +388,9 @@ export async function ask(userId: number, sessionId: number, question: string): 
       throw new BusinessError(409, '当前有正在进行中的回答，请等待完成后再提问')
     }
     throw err
+  } finally {
+    // 占位消息落库后由 streaming 状态继续守卫，受理锁可以释放
+    await cacheDel([lockKey])
   }
 
   if (userSeq === 1 && session.title === DEFAULT_TITLE) {

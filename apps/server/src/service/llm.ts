@@ -48,6 +48,8 @@ export interface StreamRoundParams {
   thinking: boolean
   /** 增量回调，用于向 Redis 累积快照（可异步，逐个 await 保证写入顺序） */
   onDelta?: (delta: LlmDelta) => void | Promise<void>
+  /** 中断信号（看门狗超时时中止流式读取） */
+  signal?: AbortSignal
 }
 
 /** 一次性（非流式）请求参数 */
@@ -97,9 +99,9 @@ export async function streamRound(params: StreamRoundParams): Promise<LlmRoundRe
   let reasoning = ''
   const toolCalls: ChatToolCall[] = []
 
-  const stream = (await openai.chat.completions.create(
-    buildParams(params, true) as never,
-  )) as unknown as AsyncIterable<{
+  const stream = (await openai.chat.completions.create(buildParams(params, true) as never, {
+    signal: params.signal ?? null,
+  })) as unknown as AsyncIterable<{
     choices: {
       delta?: {
         content?: string | null

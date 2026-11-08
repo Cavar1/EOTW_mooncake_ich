@@ -25,6 +25,8 @@ export type ChatPhase = 'thinking' | 'tool' | 'writing'
 export interface ChatSession {
   id: number
   title: string
+  /** 是否已封禁（对话超时终止后不可再提问） */
+  banned: boolean
   createTime: string
   updateTime: string
 }

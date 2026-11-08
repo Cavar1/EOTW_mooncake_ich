@@ -73,17 +73,21 @@ export async function nextSeq(sessionId: number, tx?: TxHelpers): Promise<number
 }
 
 /** 新增消息，返回自增主键 */
-export async function create(input: {
-  sessionId: number
-  seq: number
-  role: ChatRole
-  content: string
-  reasoning?: string | null
-  toolCalls?: ChatToolCall[] | null
-  toolCallId?: string | null
-  status?: ChatMessageStatus
-}): Promise<number> {
-  const result = await execute(
+export async function create(
+  input: {
+    sessionId: number
+    seq: number
+    role: ChatRole
+    content: string
+    reasoning?: string | null
+    toolCalls?: ChatToolCall[] | null
+    toolCallId?: string | null
+    status?: ChatMessageStatus
+  },
+  tx?: TxHelpers,
+): Promise<number> {
+  const runner = tx ?? { queryRows, queryRow, execute }
+  const result = await runner.execute(
     `INSERT INTO cake_chat_message (session_id, seq, role, content, reasoning, tool_calls,
       tool_call_id, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [

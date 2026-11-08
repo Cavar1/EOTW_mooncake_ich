@@ -139,7 +139,9 @@ describe('routes/admin/chat/sessions', () => {
 
   it('分页读会话并支持按用户筛选', async () => {
     vi.mocked(chatStreamService.pageAdminSessions).mockResolvedValue({
-      list: [{ id: 1, userId: 7, title: '对话', createTime, updateTime: createTime }],
+      list: [
+        { id: 1, userId: 7, title: '对话', banned: false, createTime, updateTime: createTime },
+      ],
       total: 1,
       page: 1,
       pageSize: 20,
@@ -164,7 +166,14 @@ describe('routes/admin/chat/sessions', () => {
 
   it('读会话详情', async () => {
     vi.mocked(chatStreamService.getAdminSessionDetail).mockResolvedValue({
-      session: { id: 1, userId: 7, title: '对话', createTime, updateTime: createTime },
+      session: {
+        id: 1,
+        userId: 7,
+        title: '对话',
+        banned: false,
+        createTime,
+        updateTime: createTime,
+      },
       messages: [],
     })
 

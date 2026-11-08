@@ -38,11 +38,12 @@ import { BusinessError } from '../../src/service/errors.js'
 const createTime = new Date('2026-01-01T00:00:00Z')
 const AUTH = 'Bearer test-token'
 const currentUser = { id: 7, name: 'tester', createTime }
-const sessionView = { id: 1, title: '新会话', createTime, updateTime: createTime }
+const sessionView = { id: 1, title: '新会话', banned: false, createTime, updateTime: createTime }
 /** 响应中的日期经 JSON 序列化为 ISO 字符串 */
 const sessionJson = {
   id: 1,
   title: '新会话',
+  banned: false,
   createTime: createTime.toISOString(),
   updateTime: createTime.toISOString(),
 }
@@ -167,7 +168,14 @@ describe('routes/chat', () => {
         status: 'streaming',
         createTime,
       },
-      session: { id: 1, userId: 7, title: '对话', createTime, updateTime: createTime },
+      session: {
+        id: 1,
+        userId: 7,
+        title: '对话',
+        banned: false,
+        createTime,
+        updateTime: createTime,
+      },
     })
     vi.mocked(chatStreamService.subscribeMessage).mockImplementation(async function* () {
       yield { event: 'snapshot', data: { messageId: 20, content: '', phase: 'thinking' } }

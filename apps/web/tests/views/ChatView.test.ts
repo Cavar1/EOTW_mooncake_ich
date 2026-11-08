@@ -36,6 +36,7 @@ const AUDIT_MESSAGE = '仅支持月饼、中秋节相关话题，请重新提问
 const SESSION = {
   id: 1,
   title: '月饼怎么做',
+  banned: false,
   createTime: '2026-11-08T02:00:00.000Z',
   updateTime: '2026-11-08T02:05:00.000Z',
 }

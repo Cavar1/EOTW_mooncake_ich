@@ -173,6 +173,22 @@ export async function cacheDelPattern(pattern: string): Promise<void> {
   }
 }
 
+/** 抢占式加锁（SET NX EX）：抢到返回 true；Redis 不可用时按降级惯例放行并告警 */
+export async function acquireLock(key: string, ttlSec: number): Promise<boolean> {
+  const redis = await getClient()
+  if (!redis) {
+    warn('连接不可用，加锁降级为放行')
+    return true
+  }
+  try {
+    const result = await redis.set(key, '1', { NX: true, EX: ttlSec })
+    return result === 'OK'
+  } catch (err) {
+    discard(err, '加锁失败')
+    return true
+  }
+}
+
 /** 读原始字符串（不做 JSON 解析）：用于对话进行中消息的快照；未命中或不可用返回 null */
 export async function rawGet(key: string): Promise<string | null> {
   const redis = await getClient()
@@ -221,4 +237,6 @@ export const cacheKeys = {
   webDocPagePattern: 'doc:web:page:*',
   /** 进行中助手消息的累积快照 */
   chatStreamingMessage: (messageId: number): string => `chat:msg:${messageId}`,
+  /** 用户级提问锁（受理期防并发） */
+  chatAskLock: (userId: number): string => `chat:ask-lock:${userId}`,
 }
