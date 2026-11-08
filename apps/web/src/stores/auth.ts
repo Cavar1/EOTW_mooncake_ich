@@ -3,7 +3,8 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as authApi from '../api/auth'
 import type { UserSelf } from '../api/auth'
-import { writeStoredToken } from '../api/http'
+import { readStoredToken, writeStoredToken } from '../api/http'
+import { toast } from '../utils/toast'
 
 /** 应用侧用户名与明文密码长度上限（对齐后端约束） */
 export const NAME_MAX_LENGTH = 50
@@ -34,6 +35,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function restore(): Promise<void> {
     if (restored.value) return
     restored.value = true
+    const hadToken = readStoredToken() !== null
     try {
       const data = await authApi.status()
       if (data.logged_in) {
@@ -41,9 +43,12 @@ export const useAuthStore = defineStore('auth', () => {
         loggedIn.value = true
       } else {
         writeStoredToken(null)
+        // 本地原本有令牌但服务端判定失效，明确告知用户需要重新登录
+        if (hadToken) toast.info('登录已过期，请重新登录')
       }
     } catch {
-      // 状态查询失败（网络异常等）视为未登录，不打扰用户
+      // 状态查询失败（网络异常等）视为未登录；原本有令牌时告知用户原因
+      if (hadToken) toast.error('登录状态检查失败，请刷新重试')
     }
   }
 

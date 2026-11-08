@@ -3,6 +3,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDocNavStore } from '../stores/docs'
+import { toast } from '../utils/toast'
 
 const router = useRouter()
 const docNavStore = useDocNavStore()
@@ -24,6 +25,7 @@ onMounted(async () => {
     }
     await router.replace(`/docs/${docs[0].id}`)
   } catch {
+    toast.error('文章加载失败，请刷新重试')
     loadError.value = '加载失败，请刷新重试'
   }
 })

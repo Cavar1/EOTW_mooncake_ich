@@ -4,6 +4,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDocNavStore } from '../stores/docs'
 import type { DocSummary } from '../api/docs'
+import { toast } from '../utils/toast'
 
 const props = defineProps<{
   /** 当前文章所属分类 */
@@ -35,6 +36,7 @@ async function load(): Promise<void> {
     await docNavStore.ensureCategories()
     await Promise.all(docNavStore.categories.map((category) => docNavStore.ensureDocs(category.id)))
   } catch {
+    toast.error('分类加载失败，请刷新重试')
     loadError.value = '分类加载失败'
   } finally {
     loaded.value = true

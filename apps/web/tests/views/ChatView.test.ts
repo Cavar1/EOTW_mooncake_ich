@@ -30,6 +30,7 @@ import ChatView from '../../src/views/ChatView.vue'
 import { ApiError } from '../../src/api/http'
 import { useAuthStore } from '../../src/stores/auth'
 import { useChatStore } from '../../src/stores/chat'
+import { dismissToast, toastItems } from '../../src/utils/toast'
 
 const AUDIT_MESSAGE = '仅支持月饼、中秋节相关话题，请重新提问'
 
@@ -62,6 +63,8 @@ beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   vi.clearAllMocks()
+  const snapshot = [...toastItems]
+  snapshot.forEach((item) => dismissToast(item.id))
   pageSessions.mockResolvedValue(basePage())
   getSessionDetail.mockResolvedValue({ session: SESSION, messages: [] })
   streamMessage.mockResolvedValue(undefined)
@@ -148,7 +151,7 @@ describe('ChatView', () => {
     expect(useChatStore().streaming).toBe(false)
   })
 
-  it('审核不通过时展示提示且不追加消息', async () => {
+  it('审核不通过时弹窗提示且不追加消息', async () => {
     login()
     ask.mockRejectedValue(new ApiError(400, AUDIT_MESSAGE))
 
@@ -161,13 +164,33 @@ describe('ChatView', () => {
     await wrapper.find('.chat__send').trigger('click')
     await flushPromises()
 
-    expect(wrapper.find('.chat__notice').text()).toBe(AUDIT_MESSAGE)
+    const chatStore = useChatStore()
+    expect(chatStore.rejection?.kind).toBe('audit')
+    expect(chatStore.rejection?.message).toBe(AUDIT_MESSAGE)
     expect(wrapper.findAll('.chat__message')).toHaveLength(0)
     expect(streamMessage).not.toHaveBeenCalled()
-    expect(useChatStore().messages).toHaveLength(0)
+    expect(chatStore.messages).toHaveLength(0)
     expect((wrapper.find('.chat__input').element as HTMLTextAreaElement).value).toBe(
       '今天天气怎么样？',
     )
+  })
+
+  it('网络异常时用气泡提示且不追加消息', async () => {
+    login()
+    ask.mockRejectedValue(new Error('网络异常'))
+
+    const wrapper = mountChat()
+    await flushPromises()
+    await wrapper.find('.chat__session').trigger('click')
+    await flushPromises()
+
+    await wrapper.find('.chat__input').setValue('月饼的由来是什么？')
+    await wrapper.find('.chat__send').trigger('click')
+    await flushPromises()
+
+    expect(toastItems.some((item) => item.message === '网络异常')).toBe(true)
+    expect(wrapper.findAll('.chat__message')).toHaveLength(0)
+    expect(useChatStore().messages).toHaveLength(0)
   })
 
   it('进入会话时自动续看仍在生成的消息', async () => {

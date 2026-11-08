@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { toast } from '../utils/toast'
 
 const emit = defineEmits<{
   /** 点击未登录用户区，请求打开登录注册弹窗 */
@@ -43,6 +44,7 @@ async function onLogout(): Promise<void> {
   } catch {
     // 服务端下线失败时本地登录态也已清理
   }
+  toast.info('已退出登录')
 }
 
 watch(

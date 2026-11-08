@@ -9,6 +9,7 @@ import BaseSpinner from '../components/BaseSpinner.vue'
 import { getDoc, getDocBody } from '../api/docs'
 import type { DocSummary } from '../api/docs'
 import { useDocNavStore } from '../stores/docs'
+import { toast } from '../utils/toast'
 
 const route = useRoute()
 const docNavStore = useDocNavStore()
@@ -55,6 +56,7 @@ async function loadDoc(id: number): Promise<void> {
     // 触发侧栏加载该分类下的文章列表
     void docNavStore.ensureDocs(doc.value.docCategoryId)
   } catch {
+    toast.error('文章加载失败，请稍后重试')
     loadError.value = '文章加载失败，请稍后重试'
   } finally {
     loading.value = false

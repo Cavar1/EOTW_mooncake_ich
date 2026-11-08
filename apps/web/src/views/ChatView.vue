@@ -3,10 +3,14 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import MarkdownRender from 'markstream-vue'
 import 'markstream-vue/index.css'
+import BaseDialog from '../components/BaseDialog.vue'
 import BaseSpinner from '../components/BaseSpinner.vue'
 import { useAuthStore } from '../stores/auth'
 import { useChatStore } from '../stores/chat'
 import type { ChatMessage } from '@mooncake/shared'
+
+/** 单条提问字数上限（对齐后端） */
+const QUESTION_MAX_LENGTH = 2000
 
 const authStore = useAuthStore()
 const chatStore = useChatStore()
@@ -16,6 +20,25 @@ const sidebarOpen = ref(false)
 const scroller = ref<HTMLElement | null>(null)
 
 const currentTitle = computed(() => chatStore.currentSession?.title ?? '智能问答')
+
+const questionLength = computed(() => draft.value.length)
+const questionAtLimit = computed(() => questionLength.value >= QUESTION_MAX_LENGTH)
+
+/** 发送按钮禁用时的原因，贴着输入区展示 */
+const sendHint = computed(() => {
+  if (!authStore.loggedIn) return '请先登录后再提问'
+  if (chatStore.currentSessionId == null) return '请先选择或新建会话'
+  if (chatStore.currentSession?.banned) return '会话已终止，请新建会话'
+  if (chatStore.streaming) return '正在回答，请稍候'
+  return ''
+})
+
+/** 新建按钮禁用时的原因 */
+const newSessionHint = computed(() => {
+  if (!authStore.loggedIn) return '请先登录'
+  if (chatStore.streaming) return '回答进行中，暂不能新建会话'
+  return '新建一个会话'
+})
 
 const canSend = computed(
   () =>
@@ -74,6 +97,13 @@ async function onCreateSession(): Promise<void> {
   await chatStore.createSession()
 }
 
+/** 拒绝弹窗确认：会话已终止时直接新建会话继续 */
+async function onRejectionConfirm(): Promise<void> {
+  if (chatStore.rejection?.kind === 'banned') {
+    await chatStore.createSession()
+  }
+}
+
 async function onSend(): Promise<void> {
   if (!canSend.value) return
   const content = draft.value.trim()
@@ -102,6 +132,7 @@ function onKeydown(event: KeyboardEvent): void {
           type="button"
           class="chat__new"
           :disabled="!authStore.loggedIn || chatStore.streaming"
+          :title="newSessionHint"
           @click="onCreateSession"
         >
           新建
@@ -144,10 +175,6 @@ function onKeydown(event: KeyboardEvent): void {
         </header>
 
         <div ref="scroller" class="chat__scroll">
-          <p v-if="chatStore.errorMessage" class="chat__notice" role="alert">
-            {{ chatStore.errorMessage }}
-          </p>
-
           <div v-if="chatStore.loadingSession" class="chat__state">
             <BaseSpinner label="正在加载对话…" />
           </div>
@@ -157,7 +184,7 @@ function onKeydown(event: KeyboardEvent): void {
           </p>
 
           <p v-else-if="chatStore.messages.length === 0" class="chat__state">
-            开始提问吧，仅支持月饼、中秋节相关话题。
+            聊聊月饼跟中秋节...
           </p>
 
           <div v-else class="chat__messages">
@@ -189,12 +216,16 @@ function onKeydown(event: KeyboardEvent): void {
         <footer class="chat__composer">
           <p v-if="chatStore.currentSession?.banned" class="chat__notice" role="alert">
             该会话已终止，请新建会话继续提问。
+            <button type="button" class="chat__notice-action" @click="onCreateSession">
+              新建会话
+            </button>
           </p>
           <textarea
             v-model="draft"
             class="chat__input"
             rows="3"
             placeholder="问问月饼或中秋的事…"
+            :maxlength="QUESTION_MAX_LENGTH"
             :disabled="
               chatStore.streaming ||
               chatStore.currentSessionId == null ||
@@ -203,12 +234,37 @@ function onKeydown(event: KeyboardEvent): void {
             @keydown="onKeydown"
           ></textarea>
           <div class="chat__composer-foot">
-            <span class="chat__tip">Ctrl / ⌘ + Enter 发送</span>
-            <button type="button" class="btn chat__send" :disabled="!canSend" @click="onSend">
+            <span class="chat__tip" :class="{ 'chat__tip--warn': questionAtLimit || sendHint }">
+              <template v-if="questionAtLimit">已达 {{ QUESTION_MAX_LENGTH }} 字上限</template>
+              <template v-else-if="sendHint">{{ sendHint }}</template>
+              <template v-else-if="questionLength > 0">
+                {{ questionLength }} / {{ QUESTION_MAX_LENGTH }} 字
+              </template>
+              <template v-else>Ctrl / ⌘ + Enter 发送</template>
+            </span>
+            <button
+              type="button"
+              class="btn chat__send"
+              :disabled="!canSend"
+              :title="sendHint"
+              @click="onSend"
+            >
               {{ chatStore.streaming ? '正在回答…' : '发送' }}
             </button>
           </div>
         </footer>
+
+        <BaseDialog
+          :visible="chatStore.rejection != null"
+          :preset="chatStore.rejection?.kind === 'banned' ? 'confirm' : 'tip'"
+          :title="chatStore.rejection?.title ?? ''"
+          :message="chatStore.rejection?.message ?? ''"
+          :confirm-text="chatStore.rejection?.kind === 'banned' ? '新建会话' : '知道了'"
+          cancel-text="暂不"
+          @confirm="onRejectionConfirm"
+          @cancel="chatStore.clearRejection()"
+          @update:visible="chatStore.clearRejection()"
+        />
       </template>
     </section>
   </div>
@@ -359,6 +415,18 @@ function onKeydown(event: KeyboardEvent): void {
   border-radius: var(--radius);
 }
 
+/* 终止提示旁的直接操作入口 */
+.chat__notice-action {
+  margin-left: 8px;
+  padding: 0;
+  font-size: 13px;
+  color: #8a3d22;
+  background: transparent;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .chat__state {
   display: flex;
   justify-content: center;
@@ -459,6 +527,11 @@ function onKeydown(event: KeyboardEvent): void {
 .chat__tip {
   font-size: 12px;
   color: var(--color-text-muted);
+}
+
+/* 禁用原因 / 字数达到上限时的强调色 */
+.chat__tip--warn {
+  color: #b4552d;
 }
 
 .chat__send {

@@ -1,8 +1,9 @@
-<!-- 站点默认布局：顶部导航 + 路由出口 + 登录注册弹窗 -->
+<!-- 站点默认布局：顶部导航 + 路由出口 + 登录注册弹窗 + 全局气泡提示 -->
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { RouterView } from 'vue-router'
 import AppHeader from '../components/AppHeader.vue'
+import AppToast from '../components/AppToast.vue'
 import AuthDialog from '../components/AuthDialog.vue'
 import { useAuthStore } from '../stores/auth'
 
@@ -22,6 +23,7 @@ onMounted(() => {
       <RouterView />
     </main>
     <AuthDialog v-model:visible="authDialogVisible" />
+    <AppToast />
   </div>
 </template>
 

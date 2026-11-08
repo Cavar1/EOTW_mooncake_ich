@@ -2,10 +2,22 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { ChatAskResult, ChatMessage, ChatPhase, ChatSession } from '@mooncake/shared'
+import { ApiError } from '../api/http'
 import * as chatApi from '../api/chat'
+import { toast } from '../utils/toast'
 
 /** 会话列表一次拉取的数量 */
 const SESSION_PAGE_SIZE = 20
+
+/** 拒绝类型：影子审核不通过 / 会话已终止 */
+export type ChatRejectionKind = 'audit' | 'banned'
+
+/** 需要用弹窗停下来说明的拒绝信息 */
+export interface ChatRejection {
+  kind: ChatRejectionKind
+  title: string
+  message: string
+}
 
 /** 按更新时间倒序排列会话 */
 function sortSessions(list: ChatSession[]): ChatSession[] {
@@ -17,6 +29,12 @@ function describeError(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
+/** 以气泡提示展示请求失败；401 由全局登录失效提示统一处理 */
+function notifyError(error: unknown, fallback: string): void {
+  if (error instanceof ApiError && error.status === 401) return
+  toast.error(describeError(error, fallback))
+}
+
 export const useChatStore = defineStore('chat', () => {
   const sessions = ref<ChatSession[]>([])
   const currentSessionId = ref<number | null>(null)
@@ -26,8 +44,8 @@ export const useChatStore = defineStore('chat', () => {
   const streaming = ref(false)
   const loadingSessions = ref(false)
   const loadingSession = ref(false)
-  /** 当前需要展示的错误提示（审核不通过、加载失败等） */
-  const errorMessage = ref('')
+  /** 需要弹窗说明的拒绝（影子 AI 打回、会话终止） */
+  const rejection = ref<ChatRejection | null>(null)
 
   const currentSession = computed(
     () => sessions.value.find((item) => item.id === currentSessionId.value) ?? null,
@@ -59,7 +77,7 @@ export const useChatStore = defineStore('chat', () => {
       const page = await chatApi.pageSessions(1, SESSION_PAGE_SIZE)
       sessions.value = sortSessions(page.list)
     } catch (error) {
-      errorMessage.value = describeError(error, '会话列表加载失败，请稍后重试')
+      notifyError(error, '会话列表加载失败，请稍后重试')
     } finally {
       loadingSessions.value = false
     }
@@ -72,8 +90,13 @@ export const useChatStore = defineStore('chat', () => {
     try {
       const detail = await chatApi.getSessionDetail(sessionId)
       if (token !== streamSeq || sessionId !== currentSessionId.value) return
+      const wasBanned = currentSession.value?.banned === true
       messages.value = detail.messages
       applySession(detail.session)
+      // 回答超时等情况下会话会被服务端封禁，由前端主动告知
+      if (detail.session.banned && !wasBanned) {
+        toast.error('会话已超时终止，请新建会话继续提问')
+      }
     } catch {
       // 刷新失败时保留已收到的流式内容，不覆盖已有错误提示
     }
@@ -140,7 +163,7 @@ export const useChatStore = defineStore('chat', () => {
       )
     } catch (error) {
       if (token === streamSeq) {
-        errorMessage.value = describeError(error, '回答获取失败，请稍后重试')
+        notifyError(error, '回答获取失败，请稍后重试')
       }
     } finally {
       if (token !== streamSeq) return
@@ -168,7 +191,7 @@ export const useChatStore = defineStore('chat', () => {
       }
     } catch (error) {
       if (sessionId === currentSessionId.value) {
-        errorMessage.value = describeError(error, '会话加载失败，请稍后重试')
+        notifyError(error, '会话加载失败，请稍后重试')
       }
     } finally {
       if (sessionId === currentSessionId.value) {
@@ -182,14 +205,14 @@ export const useChatStore = defineStore('chat', () => {
     stopStream()
     currentSessionId.value = id
     messages.value = []
-    errorMessage.value = ''
+    rejection.value = null
     await loadCurrentSession()
   }
 
   /** 新建会话并进入 */
   async function createSession(title?: string): Promise<void> {
     stopStream()
-    errorMessage.value = ''
+    rejection.value = null
     try {
       const session = await chatApi.createSession(title)
       applySession(session)
@@ -197,7 +220,7 @@ export const useChatStore = defineStore('chat', () => {
       messages.value = []
       phase.value = 'thinking'
     } catch (error) {
-      errorMessage.value = describeError(error, '新建会话失败，请稍后重试')
+      notifyError(error, '新建会话失败，请稍后重试')
     }
   }
 
@@ -210,12 +233,28 @@ export const useChatStore = defineStore('chat', () => {
     const text = content.trim()
     if (sessionId == null || text === '' || streaming.value) return false
 
-    errorMessage.value = ''
     let result: ChatAskResult
     try {
       result = await chatApi.ask(sessionId, text)
     } catch (error) {
-      errorMessage.value = describeError(error, '提问失败，请稍后重试')
+      // 400 为影子审核拒绝，403 为会话已终止：都需要弹窗停下来说明
+      if (error instanceof ApiError && error.status === 400) {
+        rejection.value = {
+          kind: 'audit',
+          title: '不能聊别的东西呢',
+          message: error.message,
+        }
+      } else if (error instanceof ApiError && error.status === 403) {
+        rejection.value = {
+          kind: 'banned',
+          title: '会话已终止',
+          message: error.message,
+        }
+      } else if (error instanceof ApiError && error.status === 409) {
+        toast.info(error.message)
+      } else {
+        notifyError(error, '提问失败，请稍后重试')
+      }
       return false
     }
 
@@ -244,6 +283,11 @@ export const useChatStore = defineStore('chat', () => {
     return true
   }
 
+  /** 关闭拒绝弹窗 */
+  function clearRejection(): void {
+    rejection.value = null
+  }
+
   /** 退出登录等场景清空所有对话状态 */
   function reset(): void {
     stopStream()
@@ -253,7 +297,7 @@ export const useChatStore = defineStore('chat', () => {
     phase.value = 'thinking'
     loadingSessions.value = false
     loadingSession.value = false
-    errorMessage.value = ''
+    rejection.value = null
   }
 
   return {
@@ -265,11 +309,12 @@ export const useChatStore = defineStore('chat', () => {
     streaming,
     loadingSessions,
     loadingSession,
-    errorMessage,
+    rejection,
     loadSessions,
     selectSession,
     createSession,
     sendMessage,
+    clearRejection,
     reset,
   }
 })

@@ -17,7 +17,7 @@
 | 层     | 技术                                                                                                                  |
 | ------ | --------------------------------------------------------------------------------------------------------------------- |
 | 前端   | Vue 3 + Vite + TypeScript + Pinia + vue-router + Naive UI（仅 admin）+ markstream-vue（仅 web）；admin / web 两个 SPA |
-| 后端   | Express 5 + TypeScript（tsx 运行，ESM）；openai SDK（OpenAI 兼容协议，接 DeepSeek）                                    |
+| 后端   | Express 5 + TypeScript（tsx 运行，ESM）；openai SDK（OpenAI 兼容协议，接 DeepSeek）                                   |
 | 数据库 | MySQL 8（建表脚本在 `docs/*.sql`）                                                                                    |
 | 缓存   | Redis（node-redis v6，查询缓存与对话进行中消息快照，不可用时降级直查 MySQL）                                          |
 | 工程   | pnpm workspace monorepo；Prettier 统一格式；无 ESLint                                                                 |
@@ -56,7 +56,7 @@ mooncake-ich/
 - [x] 前台后端：用户认证（注册 / 登录 / 下线 / 状态）+ 文档浏览（分类、分页、详情、正文）+ 对话问答（多会话、影子 AI 话题审核、流式事务、站内资料检索工具），附 Vitest 测试
 - [x] 令牌机制：两张令牌表含 `expire_time`，签发写入、过期校验、剩余寿命过半滑动续期、登录时清理过期行；TTL 可配（管理端默认 7 天）
 - [x] 管理端前端：登录 + 布局 + 文档 / 分类 / 管理员 / 会话 / 用户 / 用户会话 / 提示词管理 / 对话记录；含鉴权守卫、令牌持久化、Naive UI 扁平直角主题
-- [x] 前台前端：首页（`mooncake_bg.jpg` 铺底 + 介绍卡）、文档浏览（分类侧栏 + 文章详情，Markdown 走 markstream-vue，`/docs` 重定向首篇）、登录注册弹窗（自定义插槽版 BaseDialog：提示 / 选择 / 插槽三种用法）、智能问答（会话列表 + 聊天窗，SSE 流式渲染）；含用户令牌持久化与状态恢复
+- [x] 前台前端：首页（`mooncake_bg.jpg` 铺底 + 介绍卡）、文档浏览（分类侧栏 + 文章详情，Markdown 走 markstream-vue，`/docs` 重定向首篇）、登录注册弹窗（自定义插槽版 BaseDialog：提示 / 选择 / 插槽三种用法）、智能问答（会话列表 + 聊天窗，SSE 流式渲染）；含用户令牌持久化与状态恢复，以及「气泡 / 弹窗 / 元素旁」三级反馈（全局 `AppToast`、审核拒绝与会话终止弹窗、字段级提示）
 - [ ] 打卡功能未动工（计划在其它功能成熟后开始）；前端签到仍是占位页
 
 ### 对话系统要点
