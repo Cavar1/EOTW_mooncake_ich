@@ -1,4 +1,4 @@
-/** Redis 缓存读写封装：懒连接，异常一律降级为未命中/静默失败 */
+/** Redis 缓存读写封装：懒连接，禁用自动重连，异常一律降级为未命中/静默失败 */
 import { createClient, type RedisClientType } from 'redis'
 import { env } from '../config/env.js'
 
@@ -51,13 +51,18 @@ async function connect(): Promise<RedisClientType | null> {
         host: env.redis.host,
         port: env.redis.port,
         connectTimeout: 2000,
+        // 禁用内置无限重连：断线直接关闭客户端并冲掉排队命令，
+        // 由 error 事件进入冷却期，期间请求降级直查数据库
+        reconnectStrategy: false,
       },
       password: env.redis.password || undefined,
       database: env.redis.db,
     })
     created.on('error', (err: Error) => {
-      // 运行期连接错误：仅记录，具体命令失败由各方法自行降级
-      console.warn(`[redis] 连接异常：${err.message}`)
+      // 建连阶段的错误由 connect() 的 catch 统一处理；这里只处理已建立连接的运行期断线
+      if (client === created) {
+        discard(err, '连接中断')
+      }
     })
     await created.connect()
     client = created

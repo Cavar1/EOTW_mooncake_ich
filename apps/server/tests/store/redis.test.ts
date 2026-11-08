@@ -75,6 +75,41 @@ describe('store/redis', () => {
     expect(createClient).toHaveBeenCalledTimes(1)
   })
 
+  it('创建客户端时禁用内置自动重连', async () => {
+    const { createClient, cache } = await loadModules()
+
+    await cache.cacheGet('a')
+
+    expect(createClient).toHaveBeenCalledWith(
+      expect.objectContaining({
+        socket: expect.objectContaining({ reconnectStrategy: false }),
+      }),
+    )
+  })
+
+  it('运行期断线后立即进入冷却期，后续请求直接降级', async () => {
+    let errorHandler: ((err: Error) => void) | undefined
+    const client = fakeClient({
+      on: vi.fn((event: string, handler: (err: Error) => void) => {
+        if (event === 'error') {
+          errorHandler = handler
+        }
+      }),
+    })
+    const { createClient, cache } = await loadModules(client)
+
+    expect(await cache.cacheGet('admin:1')).toBeNull()
+    expect(createClient).toHaveBeenCalledTimes(1)
+
+    errorHandler?.(new Error('read ECONNRESET'))
+
+    expect(client.destroy).toHaveBeenCalled()
+    expect(warnSpy).toHaveBeenCalled()
+    // 冷却期内不再重连，直接返回 null 降级
+    expect(await cache.cacheGet('admin:2')).toBeNull()
+    expect(createClient).toHaveBeenCalledTimes(1)
+  })
+
   it('写缓存时使用统一 TTL', async () => {
     const client = fakeClient()
     const { cache } = await loadModules(client)
