@@ -38,7 +38,7 @@ const chatProgress = computed(() =>
 
 const submitText = computed(() => {
   if (completed.value) return '已完成打卡'
-  return submitting.value ? '提交中…' : '完成打卡'
+  return submitting.value ? '提交中…' : '点击完成打卡'
 })
 
 /** 完成时间格式化（本地时区） */
@@ -154,7 +154,7 @@ async function onComplete(): Promise<void> {
 </template>
 
 <style scoped>
-/* 背景图铺底，不透明度 80%，底层用全局米白底色 */
+/* 背景图铺底，不透明度 20%，底层用全局米白底色 */
 .checkin {
   position: relative;
   flex: 1;
@@ -169,7 +169,7 @@ async function onComplete(): Promise<void> {
   position: absolute;
   inset: 0;
   background: url('/checkin/mooncake_bg3.svg') center / cover no-repeat;
-  opacity: 0.8;
+  opacity: 0.2;
   pointer-events: none;
 }
 
