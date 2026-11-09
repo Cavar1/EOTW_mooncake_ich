@@ -86,7 +86,7 @@ async function onUserSelect(key: string): Promise<void> {
   <NLayout class="app" style="height: 100vh">
     <NLayoutHeader bordered class="app-header">
       <div class="brand">
-        <span class="brand__mark">月</span>
+        <img class="brand__mark" src="/icon.svg" alt="月饼映匠心" />
         <span class="brand__title">{{ appStore.title }}</span>
       </div>
       <NDropdown :options="userOptions" trigger="click" @select="onUserSelect">
@@ -131,14 +131,8 @@ async function onUserSelect(key: string): Promise<void> {
 }
 
 .brand__mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 28px;
   height: 28px;
-  font-size: 14px;
-  color: #ffffff;
-  background: #8c4a2f;
 }
 
 .brand__title {
