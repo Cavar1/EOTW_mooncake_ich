@@ -204,7 +204,7 @@ function onKeydown(event: KeyboardEvent): void {
                   <span class="chat__phase">{{ phaseText }}</span>
                 </template>
                 <template v-else>
-                  <span class="chat__phase">（无内容）</span>
+                  <span class="chat__phase">（思索了一下...）</span>
                 </template>
               </div>
             </div>

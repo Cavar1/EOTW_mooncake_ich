@@ -112,7 +112,7 @@ function reportReadIfNeeded(): void {
 /** 正文滚动时检查是否到底部 */
 function onContentScroll(): void {
   const el = contentRef.value
-  if (!el || doc.value === null) return
+  if (!el || doc.value === null || loading.value) return
   const rest = el.scrollHeight - el.clientHeight - el.scrollTop
   if (rest <= BOTTOM_TOLERANCE) reportReadIfNeeded()
 }
@@ -165,7 +165,7 @@ watch(
           <MarkdownRender v-if="body" :content="body" :final="true" />
         </div>
       </div>
-      <div class="doc-page__footer-bg" aria-hidden="true"></div>
+      <div class="doc-page__footer-bg fade-up" aria-hidden="true" v-if="!loading"></div>
     </article>
   </div>
 </template>
@@ -181,12 +181,16 @@ watch(
 
 .doc-page__content {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   padding: 48px 56px 0;
   overflow-y: auto;
 }
 
 .doc-page__inner {
+  flex: 1 0 auto;
+  width: 100%;
   max-width: 760px;
   margin: 0 auto;
 }
@@ -236,8 +240,9 @@ watch(
   line-height: 1.9;
 }
 
-/* 尾部月饼背景：跟随正文排在末尾，上半部分淡入衔接 */
+/* 尾部月饼背景：短正文时被撑至底部，长正文时跟随末尾并渐隐衔接 */
 .doc-page__footer-bg {
+  flex-shrink: 0;
   height: 220px;
   margin: 48px -56px 0;
   background: url('/mooncake_bg2.svg') center bottom / cover no-repeat;

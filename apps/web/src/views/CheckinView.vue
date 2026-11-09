@@ -199,7 +199,7 @@ async function onComplete(): Promise<void> {
   font-size: 15px;
   color: var(--color-text);
   background: #f6e2bd;
-  border: none;
+  border: 1px solid var(--color-primary);
   border-radius: var(--radius);
   cursor: pointer;
   transition:
@@ -213,6 +213,7 @@ async function onComplete(): Promise<void> {
 
 .checkin__submit:disabled {
   opacity: 0.55;
+  border-color: transparent;
   cursor: not-allowed;
 }
 
