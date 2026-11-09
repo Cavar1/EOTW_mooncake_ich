@@ -78,7 +78,7 @@ describe('InteractionChatsView', () => {
     wrapper.unmount()
   })
 
-  it('用户已删除时用户名显示为占位符', async () => {
+  it('用户名为 null 时显示占位符', async () => {
     vi.mocked(interactionsApi.getChatStats).mockResolvedValue({
       ...aggregateStats,
       list: [{ userId: 9, userName: null, chatCount: 1, lastChatTime: '2026-11-08T03:00:00.000Z' }],
@@ -87,6 +87,31 @@ describe('InteractionChatsView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('-')
+    wrapper.unmount()
+  })
+
+  it('旧的全局请求后返回时不覆盖新的用户明细', async () => {
+    let resolveInitial!: (value: typeof aggregateStats) => void
+    vi.mocked(interactionsApi.getChatStats)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveInitial = resolve
+          }),
+      )
+      .mockResolvedValue(recordsStats)
+    const wrapper = mountView()
+    const input = wrapper.find('input')
+    await input.setValue('7')
+    await input.trigger('keyup.enter')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('消息 ID')
+    resolveInitial(aggregateStats)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('消息 ID')
+    expect(wrapper.text()).not.toContain('小明')
     wrapper.unmount()
   })
 })

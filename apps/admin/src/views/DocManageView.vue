@@ -185,7 +185,7 @@ async function save(): Promise<void> {
 function confirmDelete(row: AdminDoc): void {
   dialog.warning({
     title: '删除文档',
-    content: `确定删除「${row.docTitle}」吗？删除后不可恢复。`,
+    content: `确定删除「${row.docTitle}」吗？删除后将不再显示，正文与读完统计会保留。`,
     positiveText: '删除',
     negativeText: '取消',
     onPositiveClick: async () => {

@@ -68,16 +68,26 @@ const pagination = computed(() => ({
   showSizePicker: false,
 }))
 
+let latestRequest = 0
+
 async function loadList(): Promise<void> {
+  const requestId = ++latestRequest
   loading.value = true
   try {
     const result = await interactionsApi.getReadStats(page.value, pageSize, userId.value)
+    if (requestId !== latestRequest) {
+      return
+    }
     stats.value = result
     total.value = result.total
   } catch (err) {
-    message.error(getErrorMessage(err, '加载文章浏览统计失败'))
+    if (requestId === latestRequest) {
+      message.error(getErrorMessage(err, '加载文章浏览统计失败'))
+    }
   } finally {
-    loading.value = false
+    if (requestId === latestRequest) {
+      loading.value = false
+    }
   }
 }
 

@@ -133,7 +133,7 @@ async function openDetail(row: ChatSession): Promise<void> {
 function confirmDelete(row: ChatSession): void {
   dialog.warning({
     title: '删除会话',
-    content: `确定删除会话「${row.title || `#${row.id}`}」吗？该会话的全部消息将一并删除。`,
+    content: `确定删除会话「${row.title || `#${row.id}`}」吗？删除后将不再显示，消息与有效对话统计会保留。`,
     positiveText: '删除',
     negativeText: '取消',
     onPositiveClick: async () => {

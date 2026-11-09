@@ -33,7 +33,7 @@ adminChatSessionsRouter.get('/:id', async (req, res, next) => {
   }
 })
 
-/** 删除会话（消息级联删除） */
+/** 软删除会话（消息与有效对话统计保留） */
 adminChatSessionsRouter.delete('/:id', async (req, res, next) => {
   try {
     await chatStreamService.deleteAdminSession(parseId(req))

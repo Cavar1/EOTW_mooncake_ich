@@ -919,12 +919,13 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       tags: [管理端]
-      summary: 删除文档
+      summary: 软删除文档
+      description: 仅标记删除时间，正文与历史读完统计保留；删除后不再出现在普通文档查询与搜索中。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
         '200':
-          description: 删除成功（含正文）
+          description: 软删除成功
           content:
             application/json:
               schema:
@@ -1126,13 +1127,13 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       tags: [管理端]
-      summary: 删除对话记录
-      description: 会话及其全部消息一并删除（外键级联）。
+      summary: 软删除对话记录
+      description: 仅标记会话删除时间，全部消息与有效对话统计保留；删除后不再出现在普通会话查询中。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
         '200':
-          description: 删除成功
+          description: 软删除成功
           content:
             application/json:
               schema:
@@ -1144,7 +1145,7 @@ paths:
     get:
       tags: [管理端]
       summary: 文章读完统计
-      description: 不带 `userId` 返回每篇读完人数的全局排行（aggregate）；带 `userId` 返回该用户读完明细（records）。
+      description: 不带 `userId` 返回每篇读完人数的全局排行（aggregate）；带 `userId` 返回该用户读完明细（records）。软删除文档仍保留在历史统计中并显示标题。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
@@ -1175,7 +1176,7 @@ paths:
     get:
       tags: [管理端]
       summary: 有效对话统计
-      description: 不带 `userId` 返回每用户有效对话次数的全局排行（aggregate）；带 `userId` 返回该用户有效对话明细（records）。统计口径为助手回复生成完毕。
+      description: 不带 `userId` 返回每用户有效对话次数的全局排行（aggregate）；带 `userId` 返回该用户有效对话明细（records）。统计口径为助手回复生成完毕，软删除用户与会话的历史记录仍保留。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
@@ -1206,7 +1207,7 @@ paths:
     get:
       tags: [管理端]
       summary: 打卡完成记录分页
-      description: 返回打卡完成记录（每人永久一次），附完成总人数；可用 `userId` 筛选单个用户的完成记录。
+      description: 返回打卡完成记录（每人永久一次），附完成总人数；可用 `userId` 筛选单个用户的完成记录。软删除用户的历史记录与用户名仍保留。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
@@ -1545,13 +1546,13 @@ paths:
           $ref: '#/components/responses/Error'
     delete:
       tags: [管理端]
-      summary: 删除用户
-      description: 删除成功后该用户的全部令牌随之吊销。
+      summary: 软删除用户
+      description: 仅标记删除时间并吊销全部令牌，历史交互统计保留；删除后不能登录，原用户名可供新账号使用。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:
         '200':
-          description: 删除成功
+          description: 软删除成功
           content:
             application/json:
               schema:

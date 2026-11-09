@@ -7,6 +7,7 @@ create table cake_chat_session
     banned      tinyint(1) default 0               not null comment '是否已封禁（对话超时终止后不可再提问）',
     create_time datetime default CURRENT_TIMESTAMP not null comment '创建时间',
     update_time datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
+    delete_time datetime                           null comment '软删除时间，NULL 为正常',
     constraint cake_chat_session_user_id_fk
         foreign key (user_id) references cake_user (id)
 )

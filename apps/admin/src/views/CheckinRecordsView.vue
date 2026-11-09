@@ -42,17 +42,27 @@ const pagination = computed(() => ({
   showSizePicker: false,
 }))
 
+let latestRequest = 0
+
 async function loadList(): Promise<void> {
+  const requestId = ++latestRequest
   loading.value = true
   try {
     const result = await interactionsApi.getCheckinStats(page.value, pageSize, userId.value)
+    if (requestId !== latestRequest) {
+      return
+    }
     rows.value = result.list
     total.value = result.total
     totalCheckins.value = result.summary.totalCheckins
   } catch (err) {
-    message.error(getErrorMessage(err, '加载打卡记录失败'))
+    if (requestId === latestRequest) {
+      message.error(getErrorMessage(err, '加载打卡记录失败'))
+    }
   } finally {
-    loading.value = false
+    if (requestId === latestRequest) {
+      loading.value = false
+    }
   }
 }
 

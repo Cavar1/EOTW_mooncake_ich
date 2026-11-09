@@ -56,7 +56,8 @@ export async function existsByName(categoryName: string, excludeId?: number): Pr
 export async function listWithDocCount(): Promise<DocCategoryWithCount[]> {
   return queryRows<DocCategoryCountRow>(
     `SELECT c.id, c.category_name AS categoryName, COUNT(d.id) AS docCount
-     FROM cake_doc_category c LEFT JOIN cake_doc d ON d.doc_category_id = c.id
+     FROM cake_doc_category c LEFT JOIN cake_doc d
+       ON d.doc_category_id = c.id AND d.delete_time IS NULL
      GROUP BY c.id, c.category_name ORDER BY c.id`,
   )
 }

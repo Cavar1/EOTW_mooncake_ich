@@ -114,7 +114,7 @@ async function save(): Promise<void> {
 function confirmDelete(row: UserDetail): void {
   dialog.warning({
     title: '删除用户',
-    content: `确定删除用户「${row.name}」吗？删除后其登录会话立即失效且不可恢复。`,
+    content: `确定删除用户「${row.name}」吗？删除后其登录会话立即失效，历史交互统计会保留。`,
     positiveText: '删除',
     negativeText: '取消',
     onPositiveClick: async () => {

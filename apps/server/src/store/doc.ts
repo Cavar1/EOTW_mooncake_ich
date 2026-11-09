@@ -1,6 +1,6 @@
 /** cake_doc 表的数据访问接口（文档属性，跨表写操作走事务） */
 import type { ExecuteValues, RowDataPacket } from 'mysql2'
-import { queryRow, queryRows, withTransaction, type TxHelpers } from './db.js'
+import { execute, queryRow, queryRows, withTransaction, type TxHelpers } from './db.js'
 import * as docBodyStore from './docBody.js'
 
 /** 文档业务对象（管理端形状，前台由上层裁剪） */
@@ -74,7 +74,7 @@ const DOC_DETAIL_SELECT = `SELECT d.id, d.doc_title AS docTitle, d.doc_category_
   d.updater_id AS updaterId, b.doc_body AS docBody
   FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id`
 
-/** 分页查询文档；传入 categoryId 时仅查该分类 */
+/** 分页查询未删除文档；传入 categoryId 时仅查该分类 */
 export async function page(
   pageNo: number,
   pageSize: number,
@@ -82,41 +82,43 @@ export async function page(
 ): Promise<DocPage> {
   const offset = (pageNo - 1) * pageSize
   if (categoryId === undefined) {
-    const list = await queryRows<DocEntityRow>(`${DOC_SELECT} ORDER BY id LIMIT ? OFFSET ?`, [
-      pageSize,
-      offset,
-    ])
-    const totals = await queryRows<TotalRow>('SELECT COUNT(*) AS total FROM cake_doc')
+    const list = await queryRows<DocEntityRow>(
+      `${DOC_SELECT} WHERE delete_time IS NULL ORDER BY id LIMIT ? OFFSET ?`,
+      [pageSize, offset],
+    )
+    const totals = await queryRows<TotalRow>(
+      'SELECT COUNT(*) AS total FROM cake_doc WHERE delete_time IS NULL',
+    )
     return { list, total: totals[0]?.total ?? 0, page: pageNo, pageSize }
   }
   const list = await queryRows<DocEntityRow>(
-    `${DOC_SELECT} WHERE doc_category_id = ? ORDER BY id LIMIT ? OFFSET ?`,
+    `${DOC_SELECT} WHERE doc_category_id = ? AND delete_time IS NULL ORDER BY id LIMIT ? OFFSET ?`,
     [categoryId, pageSize, offset],
   )
   const totals = await queryRows<TotalRow>(
-    'SELECT COUNT(*) AS total FROM cake_doc WHERE doc_category_id = ?',
+    'SELECT COUNT(*) AS total FROM cake_doc WHERE doc_category_id = ? AND delete_time IS NULL',
     [categoryId],
   )
   return { list, total: totals[0]?.total ?? 0, page: pageNo, pageSize }
 }
 
-/** 按主键查文档属性，未命中返回 null */
+/** 按主键查未删除文档属性，未命中或已删除返回 null */
 export async function findById(id: number): Promise<DocEntity | null> {
-  return queryRow<DocEntityRow>(`${DOC_SELECT} WHERE id = ?`, [id])
+  return queryRow<DocEntityRow>(`${DOC_SELECT} WHERE id = ? AND delete_time IS NULL`, [id])
 }
 
-/** 统计某分类下的文档数（删除分类前校验是否仍被引用） */
+/** 统计某分类下的未删除文档数 */
 export async function countByCategory(categoryId: number): Promise<number> {
   const rows = await queryRows<TotalRow>(
-    'SELECT COUNT(*) AS total FROM cake_doc WHERE doc_category_id = ?',
+    'SELECT COUNT(*) AS total FROM cake_doc WHERE doc_category_id = ? AND delete_time IS NULL',
     [categoryId],
   )
   return rows[0]?.total ?? 0
 }
 
-/** 按主键查文档属性 + 正文，未命中返回 null */
+/** 按主键查未删除文档属性 + 正文，未命中或已删除返回 null */
 export async function findDetailById(id: number, tx?: TxHelpers): Promise<DocDetail | null> {
-  const sql = `${DOC_DETAIL_SELECT} WHERE d.id = ?`
+  const sql = `${DOC_DETAIL_SELECT} WHERE d.id = ? AND d.delete_time IS NULL`
   if (tx) {
     return tx.queryRow<DocDetailRow>(sql, [id])
   }
@@ -146,7 +148,7 @@ interface DocSearchRow extends RowDataPacket {
   textLength: number
 }
 
-/** 按关键词模糊搜索文档：统计标题与正文中出现次数并倒序取前 limit 条（不返回正文） */
+/** 按关键词模糊搜索未删除文档：统计标题与正文出现次数并倒序取前 limit 条 */
 export async function searchByKeyword(keyword: string, limit: number): Promise<DocSearchHit[]> {
   const needleLength = [...keyword].length
   if (needleLength === 0) {
@@ -159,7 +161,8 @@ export async function searchByKeyword(keyword: string, limit: number): Promise<D
       CHAR_LENGTH(b.doc_body) - CHAR_LENGTH(REPLACE(LOWER(b.doc_body), LOWER(?), '')) AS bodyRemoved,
       CHAR_LENGTH(d.doc_title) + CHAR_LENGTH(b.doc_body) AS textLength
       FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id
-      WHERE d.doc_title LIKE CONCAT('%', ?, '%') OR b.doc_body LIKE CONCAT('%', ?, '%')
+      WHERE d.delete_time IS NULL
+        AND (d.doc_title LIKE CONCAT('%', ?, '%') OR b.doc_body LIKE CONCAT('%', ?, '%'))
       ORDER BY (titleRemoved + bodyRemoved) DESC, d.id ASC
       LIMIT ?`,
     [keyword, keyword, keyword, keyword, limit],
@@ -202,7 +205,7 @@ export async function create(input: DocCreateInput): Promise<DocDetail> {
   })
 }
 
-/** 按主键更新文档属性与正文（仅更新给定字段），返回 void */
+/** 按主键更新未删除文档的属性与正文（仅更新给定字段），返回 void */
 export async function update(id: number, input: DocUpdateInput): Promise<void> {
   const { docTitle, docCategoryId, docReference, docReferenceLink, docBody, updaterId } = input
   const attrs: { column: string; value: ExecuteValues | undefined }[] = [
@@ -226,17 +229,20 @@ export async function update(id: number, input: DocUpdateInput): Promise<void> {
     sets.push('updater_id = ?')
     params.push(updaterId)
     params.push(id)
-    await tx.execute(`UPDATE cake_doc SET ${sets.join(', ')} WHERE id = ?`, params)
+    await tx.execute(
+      `UPDATE cake_doc SET ${sets.join(', ')} WHERE id = ? AND delete_time IS NULL`,
+      params,
+    )
     if (docBody !== undefined) {
       await docBodyStore.update(id, docBody, tx)
     }
   })
 }
 
-/** 按主键删除文档（正文与属性同事务删除） */
+/** 按主键软删除文档，保留正文与读完统计 */
 export async function remove(id: number): Promise<void> {
-  await withTransaction(async (tx) => {
-    await docBodyStore.remove(id, tx)
-    await tx.execute('DELETE FROM cake_doc WHERE id = ?', [id])
-  })
+  await execute(
+    'UPDATE cake_doc SET delete_time = CURRENT_TIMESTAMP WHERE id = ? AND delete_time IS NULL',
+    [id],
+  )
 }

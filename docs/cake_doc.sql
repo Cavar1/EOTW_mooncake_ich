@@ -10,6 +10,7 @@ create table cake_doc
     creator_id         int                                not null comment '创建用户ID',
     update_time        datetime default CURRENT_TIMESTAMP not null on update CURRENT_TIMESTAMP comment '更新时间',
     updater_id         int                                not null comment '更新用户ID',
+    delete_time        datetime                           null comment '软删除时间，NULL 为正常',
     constraint cake_doc_category_id_fk
         foreign key (doc_category_id) references cake_doc_category (id)
 )

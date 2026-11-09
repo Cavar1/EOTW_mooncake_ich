@@ -69,4 +69,34 @@ describe('CheckinRecordsView', () => {
     expect(interactionsApi.getCheckinStats).toHaveBeenLastCalledWith(1, 20, 7)
     wrapper.unmount()
   })
+
+  it('旧的全局请求后返回时不覆盖新的用户筛选结果', async () => {
+    let resolveInitial!: (value: typeof pageResult) => void
+    const filteredResult = {
+      ...pageResult,
+      total: 1,
+      list: [{ userId: 7, userName: '新筛选用户', checkinTime: '2026-11-08T03:00:00.000Z' }],
+    }
+    vi.mocked(interactionsApi.getCheckinStats)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveInitial = resolve
+          }),
+      )
+      .mockResolvedValue(filteredResult)
+    const wrapper = mountView()
+    const input = wrapper.find('input')
+    await input.setValue('7')
+    await input.trigger('keyup.enter')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('新筛选用户')
+    resolveInitial(pageResult)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('新筛选用户')
+    expect(wrapper.text()).not.toContain('小明')
+    wrapper.unmount()
+  })
 })

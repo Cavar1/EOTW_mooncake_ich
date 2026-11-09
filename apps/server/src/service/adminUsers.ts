@@ -89,7 +89,7 @@ export async function updateUser(id: number, input: UserUpdateInput): Promise<Us
   return getUser(id)
 }
 
-/** 删除用户：失效缓存并吊销其全部令牌 */
+/** 软删除用户：保留交互统计，失效缓存并吊销其全部令牌 */
 export async function deleteUser(id: number): Promise<void> {
   await getUser(id)
   await userStore.remove(id)

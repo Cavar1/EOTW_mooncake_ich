@@ -87,7 +87,7 @@ export async function updateDoc(
   return getDocDetail(id)
 }
 
-/** 删除文档（正文与属性由 store 层事务级联删除），成功后失效相关缓存 */
+/** 软删除文档（正文与读完统计保留），成功后失效相关缓存 */
 export async function deleteDoc(id: number): Promise<void> {
   const current: DocEntity | null = await docStore.findById(id)
   if (!current) {

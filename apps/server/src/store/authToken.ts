@@ -53,8 +53,8 @@ interface TokenRow extends RowDataPacket {
   token: string
 }
 
-/** 只取活跃令牌（未下线且未过期）的公共条件 */
-const ACTIVE_WHERE = 't.is_disabled = 0 AND t.expire_time > NOW()'
+/** 只取活跃令牌（未下线、未过期且用户未删除）的公共条件，仅用于 JOIN cake_user 的查询 */
+const ACTIVE_WHERE = 't.is_disabled = 0 AND t.expire_time > NOW() AND u.delete_time IS NULL'
 
 /** 会话分页的公共查询 */
 const TOKEN_SELECT = `SELECT t.id, t.user_id AS userId, u.name AS userName,

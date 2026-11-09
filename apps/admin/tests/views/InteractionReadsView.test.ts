@@ -86,4 +86,29 @@ describe('InteractionReadsView', () => {
     expect(wrapper.text()).toContain('读完时间')
     wrapper.unmount()
   })
+
+  it('旧的全局请求后返回时不覆盖新的用户明细', async () => {
+    let resolveInitial!: (value: typeof aggregateStats) => void
+    vi.mocked(interactionsApi.getReadStats)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveInitial = resolve
+          }),
+      )
+      .mockResolvedValue(recordsStats)
+    const wrapper = mountView()
+    const input = wrapper.find('input')
+    await input.setValue('7')
+    await input.trigger('keyup.enter')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('馅料工艺')
+    resolveInitial(aggregateStats)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('馅料工艺')
+    expect(wrapper.text()).not.toContain('广式月饼源流')
+    wrapper.unmount()
+  })
 })

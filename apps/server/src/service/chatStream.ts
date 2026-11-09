@@ -223,7 +223,7 @@ export async function getAdminSessionDetail(
   }
 }
 
-/** 管理端删除会话（消息由外键级联删除） */
+/** 管理端软删除会话（消息与有效对话统计保留） */
 export async function deleteAdminSession(sessionId: number): Promise<void> {
   const session = await chatSessionStore.findById(sessionId)
   if (!session) {

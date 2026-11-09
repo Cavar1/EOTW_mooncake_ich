@@ -110,7 +110,7 @@ export async function getSessionDetail(id: number): Promise<ChatSessionDetail> {
   return res.data
 }
 
-/** 删除会话（消息一并删除） */
+/** 软删除会话（消息与有效对话统计保留） */
 export async function deleteSession(id: number): Promise<void> {
   await request<null>(`/admin/chat/sessions/${id}`, { method: 'DELETE' })
 }

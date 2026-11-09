@@ -52,7 +52,7 @@ mooncake-ich/
 - [x] monorepo 骨架：三应用可并行启动，`/api/health` 正常
 - [x] 数据库：`docs/*.sql` 下 13 张表（`cake_user`、`cake_admin`、`cake_auth`、`cake_admin_auth`、`cake_doc`、`cake_doc_body`、`cake_doc_category`、`cake_chat_session`、`cake_chat_message`、`cake_chat_prompt`、`cake_read_record`、`cake_checkin_chat`、`cake_checkin`），前台用户与管理员两套独立账号，无角色/权限体系
 - [x] 后端基础：MySQL 连接池（含事务辅助）+ 各表数据访问层；Redis 缓存（cache-aside，失败降级直查、TTL 600 秒可配）
-- [x] 管理端后端：认证、管理员、文档、文档分类、令牌管理（会话分页 / 吊销）、用户管理（CRUD）、用户会话（分页 / 吊销 / 按用户批量吊销）、对话提示词与对话记录（查看 / 删除）、交互统计（文章读完排行 / 有效对话排行 / 打卡完成记录，均可按用户 ID 筛选）+ `requireAdmin` 鉴权，附 Vitest 测试
+- [x] 管理端后端：认证、管理员、文档、文档分类、令牌管理（会话分页 / 吊销）、用户管理（CRUD）、用户会话（分页 / 吊销 / 按用户批量吊销）、对话提示词与对话记录（查看 / 软删除）、交互统计（文章读完排行 / 有效对话排行 / 打卡完成记录，均可按用户 ID 筛选）+ `requireAdmin` 鉴权，附 Vitest 测试；用户、文档、会话采用软删除并保留历史交互统计
 - [x] 前台后端：用户认证（注册 / 登录 / 下线 / 状态）+ 文档浏览（分类、分页、详情、正文）+ 对话问答（多会话、影子 AI 话题审核、流式事务、站内资料检索工具）+ 打卡（计次制、每人永久一次），附 Vitest 测试
 - [x] 令牌机制：两张令牌表含 `expire_time`，签发写入、过期校验、剩余寿命过半滑动续期、登录时清理过期行；TTL 可配（管理端默认 7 天）
 - [x] 管理端前端：登录 + 布局 + 文档 / 分类 / 管理员 / 会话 / 用户 / 用户会话 / 提示词管理 / 对话记录 / 交互统计（文章浏览统计、对话统计、打卡记录三页，支持按用户 ID 筛选）；含鉴权守卫、令牌持久化、Naive UI 扁平直角主题
@@ -94,6 +94,7 @@ mooncake-ich/
 
 - 表名 `cake_` 前缀；每张表的建表 SQL 单独放在 `docs/` 下，命名 `cake_xxx.sql`，带字段注释。
 - `cake_user` 与 `cake_admin` 的密码字段为 `varchar(100)`，存 bcrypt 哈希；`name` 为 `varchar(50)`。应用层统一限制：用户名最多 50 个字符、明文密码最多 24 个字符（UTF-8 编码后不得超过 bcrypt 的 72 字节，service 层用 `bcrypt.truncates()` 兜底）。
+- `cake_user`、`cake_doc`、`cake_chat_session` 使用可空 `delete_time` 软删除；正常业务查询只取 `delete_time IS NULL`，交互统计仍 JOIN 已软删除主体以保留用户名、文档标题与历史记录。已有数据库升级时需先为这三表补 `delete_time` 字段。
 
 ### 工作流
 
