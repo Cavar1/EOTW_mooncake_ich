@@ -26,7 +26,7 @@ info:
     ## 前台与管理端分离
 
     - 面向用户端的接口直接挂在根路径：`/auth`、`/doc-categories`、`/docs`、`/chat`、`/checkins`
-    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/doc-categories`、`/admin/chat/prompts`、`/admin/chat/sessions`、`/admin/checkins`、`/admin/admins`、`/admin/tokens`、`/admin/users`、`/admin/user-tokens`
+    - 仅面向管理端的接口统一挂在 `/admin` 前缀下：`/admin/auth`、`/admin/docs`、`/admin/doc-categories`、`/admin/chat/prompts`、`/admin/chat/sessions`、`/admin/interactions`、`/admin/admins`、`/admin/tokens`、`/admin/users`、`/admin/user-tokens`
     - 两类接口相互独立，不共用路径、不共用账号；同一资源的两种读法（读自己 / 读全部）分别存在于两侧
 
     ## 分页
@@ -1140,6 +1140,99 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
 
+  /admin/interactions/reads:
+    get:
+      tags: [管理端]
+      summary: 文章读完统计
+      description: 不带 `userId` 返回每篇读完人数的全局排行（aggregate）；带 `userId` 返回该用户读完明细（records）。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: userId
+          in: query
+          required: false
+          description: 按用户过滤，返回该用户读完明细
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 文章读完统计
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminReadStats'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /admin/interactions/chats:
+    get:
+      tags: [管理端]
+      summary: 有效对话统计
+      description: 不带 `userId` 返回每用户有效对话次数的全局排行（aggregate）；带 `userId` 返回该用户有效对话明细（records）。统计口径为助手回复生成完毕。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: userId
+          in: query
+          required: false
+          description: 按用户过滤，返回该用户有效对话明细
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 有效对话统计
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminChatStats'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /admin/interactions/checkins:
+    get:
+      tags: [管理端]
+      summary: 打卡完成记录分页
+      description: 返回打卡完成记录（每人永久一次），附完成总人数；可用 `userId` 筛选单个用户的完成记录。
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PageSizeParam'
+        - name: userId
+          in: query
+          required: false
+          description: 按用户过滤
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: 打卡完成记录分页
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminCheckinStatsPage'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+
   /admin/admins:
     get:
       tags: [管理端]
@@ -1978,6 +2071,135 @@ components:
           type: integer
         pageSize:
           type: integer
+    AdminReadStatsSummary:
+      type: object
+      description: 文章读完统计汇总数字
+      properties:
+        totalReads:
+          type: integer
+          description: 读完总人次
+        readUserCount:
+          type: integer
+          description: 读完用户数
+        readDocCount:
+          type: integer
+          description: 被读文档数
+    AdminReadStats:
+      type: object
+      description: 文章读完统计；mode=aggregate 时每篇读完人数排行，mode=records 时为单用户读完明细
+      properties:
+        mode:
+          type: string
+          enum: [aggregate, records]
+        summary:
+          $ref: '#/components/schemas/AdminReadStatsSummary'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            properties:
+              docId:
+                type: integer
+              title:
+                type: string
+              readCount:
+                type: integer
+                description: 读完人数（aggregate 形态）
+              lastReadTime:
+                type: string
+                format: date-time
+                description: 最后读完时间（aggregate 形态）
+              readTime:
+                type: string
+                format: date-time
+                description: 读完时间（records 形态）
+    AdminChatStatsSummary:
+      type: object
+      description: 有效对话统计汇总数字
+      properties:
+        totalChats:
+          type: integer
+          description: 有效对话总次数
+        chatUserCount:
+          type: integer
+          description: 参与用户数
+    AdminChatStats:
+      type: object
+      description: 有效对话统计；mode=aggregate 时每用户次数排行，mode=records 时为单用户明细
+      properties:
+        mode:
+          type: string
+          enum: [aggregate, records]
+        summary:
+          $ref: '#/components/schemas/AdminChatStatsSummary'
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            properties:
+              userId:
+                type: integer
+              userName:
+                type: string
+                nullable: true
+                description: 用户名，用户已删除时为 null
+              chatCount:
+                type: integer
+                description: 有效对话次数（aggregate 形态）
+              lastChatTime:
+                type: string
+                format: date-time
+                description: 最后对话时间（aggregate 形态）
+              messageId:
+                type: integer
+                description: 完成的助手消息 id（records 形态）
+              chatTime:
+                type: string
+                format: date-time
+                description: 完成时间（records 形态）
+    AdminCheckinStatsPage:
+      type: object
+      description: 打卡完成记录分页（管理端）
+      properties:
+        summary:
+          type: object
+          properties:
+            totalCheckins:
+              type: integer
+              description: 完成打卡总人数
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        list:
+          type: array
+          items:
+            type: object
+            properties:
+              userId:
+                type: integer
+              userName:
+                type: string
+                nullable: true
+                description: 用户名，用户已删除时为 null
+              checkinTime:
+                type: string
+                format: date-time
+                description: 完成打卡时间
     ChatAskResult:
       type: object
       description: 提问受理结果（对话事务已在后台运行）

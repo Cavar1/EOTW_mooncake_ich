@@ -111,3 +111,102 @@ export interface CheckinReadResult {
 export interface CheckinReadState {
   read: boolean
 }
+
+/** 文章读完统计汇总数字 */
+export interface AdminReadStatsSummary {
+  /** 读完总人次 */
+  totalReads: number
+  /** 读完用户数 */
+  readUserCount: number
+  /** 被读文档数 */
+  readDocCount: number
+}
+
+/** 文章读完统计：全局聚合（每篇读完人数排行） */
+export interface AdminReadStatsAggregate {
+  mode: 'aggregate'
+  summary: AdminReadStatsSummary
+  total: number
+  page: number
+  pageSize: number
+  list: {
+    docId: number
+    title: string
+    readCount: number
+    lastReadTime: string
+  }[]
+}
+
+/** 文章读完统计：单用户明细 */
+export interface AdminReadStatsRecords {
+  mode: 'records'
+  summary: AdminReadStatsSummary
+  total: number
+  page: number
+  pageSize: number
+  list: {
+    docId: number
+    title: string
+    readTime: string
+  }[]
+}
+
+/** 文章读完统计（管理端） */
+export type AdminReadStats = AdminReadStatsAggregate | AdminReadStatsRecords
+
+/** 有效对话统计汇总数字 */
+export interface AdminChatStatsSummary {
+  /** 有效对话总次数 */
+  totalChats: number
+  /** 参与用户数 */
+  chatUserCount: number
+}
+
+/** 有效对话统计：全局聚合（每用户次数排行） */
+export interface AdminChatStatsAggregate {
+  mode: 'aggregate'
+  summary: AdminChatStatsSummary
+  total: number
+  page: number
+  pageSize: number
+  list: {
+    userId: number
+    /** 用户名，用户已删除时为 null */
+    userName: string | null
+    chatCount: number
+    lastChatTime: string
+  }[]
+}
+
+/** 有效对话统计：单用户明细 */
+export interface AdminChatStatsRecords {
+  mode: 'records'
+  summary: AdminChatStatsSummary
+  total: number
+  page: number
+  pageSize: number
+  list: {
+    messageId: number
+    chatTime: string
+  }[]
+}
+
+/** 有效对话统计（管理端） */
+export type AdminChatStats = AdminChatStatsAggregate | AdminChatStatsRecords
+
+/** 打卡完成记录分页（管理端，可按用户筛选） */
+export interface AdminCheckinStatsPage {
+  summary: {
+    /** 完成打卡总人数 */
+    totalCheckins: number
+  }
+  total: number
+  page: number
+  pageSize: number
+  list: {
+    userId: number
+    /** 用户名，用户已删除时为 null */
+    userName: string | null
+    checkinTime: string
+  }[]
+}

@@ -63,6 +63,18 @@ const router = createRouter({
           meta: { title: '对话记录' },
         },
         {
+          path: 'read-stats',
+          name: 'readStats',
+          component: () => import('../views/InteractionReadsView.vue'),
+          meta: { title: '文章浏览统计' },
+        },
+        {
+          path: 'chat-stats',
+          name: 'chatStats',
+          component: () => import('../views/InteractionChatsView.vue'),
+          meta: { title: '对话统计' },
+        },
+        {
           path: 'chat-prompts',
           name: 'chatPrompts',
           component: () => import('../views/ChatPromptManageView.vue'),
@@ -71,7 +83,7 @@ const router = createRouter({
         {
           path: 'checkins',
           name: 'checkins',
-          component: () => import('../views/PlaceholderView.vue'),
+          component: () => import('../views/CheckinRecordsView.vue'),
           meta: { title: '打卡记录' },
         },
       ],
