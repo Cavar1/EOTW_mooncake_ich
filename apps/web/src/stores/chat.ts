@@ -70,12 +70,20 @@ export const useChatStore = defineStore('chat', () => {
     streaming.value = false
   }
 
-  /** 拉取我的会话列表 */
+  /** 拉取我的会话列表；未选中会话时进入最新会话或新建会话 */
   async function loadSessions(): Promise<void> {
     loadingSessions.value = true
     try {
       const page = await chatApi.pageSessions(1, SESSION_PAGE_SIZE)
       sessions.value = sortSessions(page.list)
+      if (currentSessionId.value != null) return
+
+      const latestSession = sessions.value[0]
+      if (latestSession) {
+        await selectSession(latestSession.id)
+      } else {
+        await createSession()
+      }
     } catch (error) {
       notifyError(error, '会话列表加载失败，请稍后重试')
     } finally {

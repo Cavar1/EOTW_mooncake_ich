@@ -72,13 +72,13 @@ async function loadDoc(id: number): Promise<void> {
     void docNavStore.ensureDocs(doc.value.docCategoryId)
     // 先落地已读状态，避免与自动上报互相覆盖
     await syncReadState()
+    loading.value = false
     await nextTick()
     // 内容不足一屏时直接视为读完
     onContentScroll()
   } catch {
     toast.error('文章加载失败，请稍后重试')
     loadError.value = '文章加载失败，请稍后重试'
-  } finally {
     loading.value = false
   }
 }
@@ -117,6 +117,7 @@ function onContentScroll(): void {
   if (rest <= BOTTOM_TOLERANCE) reportReadIfNeeded()
 }
 
+// 监控登录状态，变化时更新已读状态
 watch(
   () => authStore.loggedIn,
   (loggedIn) => {
@@ -136,11 +137,13 @@ watch(
 
 <template>
   <div class="doc-page">
+    <!-- 侧边栏 -->
     <DocSidebar
       :active-category-id="doc?.docCategoryId"
       :active-doc-id="docId"
       :read-doc-ids="readDocIds"
     />
+    <!-- 文章内容 -->
     <article ref="contentRef" class="doc-page__content" @scroll="onContentScroll">
       <div v-if="loading && !doc" class="doc-page__loading">
         <BaseSpinner label="正在加载文章…" />
@@ -186,6 +189,7 @@ watch(
   min-width: 0;
   padding: 48px 56px 0;
   overflow-y: auto;
+  scrollbar-color: var(--color-text-muted) var(--color-bg);
 }
 
 .doc-page__inner {

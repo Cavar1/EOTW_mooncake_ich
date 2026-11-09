@@ -71,7 +71,7 @@ beforeEach(() => {
 })
 
 describe('ChatView', () => {
-  it('渲染按更新时间倒序的会话列表', async () => {
+  it('按更新时间倒序渲染会话并自动进入最新会话', async () => {
     const older = {
       ...SESSION,
       id: 2,
@@ -85,8 +85,57 @@ describe('ChatView', () => {
     await flushPromises()
 
     expect(pageSessions).toHaveBeenCalledWith(1, 20)
+    expect(getSessionDetail).toHaveBeenCalledWith(1)
+    expect(useChatStore().currentSessionId).toBe(1)
+    expect(wrapper.find('.chat__session--active').text()).toBe('月饼怎么做')
     const items = wrapper.findAll('.chat__session')
     expect(items.map((item) => item.text())).toEqual(['月饼怎么做', '中秋有哪些习俗'])
+  })
+
+  it('没有会话时自动新建并进入', async () => {
+    const created = { ...SESSION, id: 3, title: '新会话' }
+    pageSessions.mockResolvedValue(basePage([]))
+    createSession.mockResolvedValue(created)
+    login()
+
+    const wrapper = mountChat()
+    await flushPromises()
+
+    expect(createSession).toHaveBeenCalledWith(undefined)
+    expect(useChatStore().currentSessionId).toBe(3)
+    expect(wrapper.find('.chat__session--active').text()).toBe('新会话')
+    expect(wrapper.find('.chat__topbar-title').text()).toBe('新会话')
+    expect(getSessionDetail).not.toHaveBeenCalled()
+  })
+
+  it('重新加载列表时保留已选中的会话', async () => {
+    const older = {
+      ...SESSION,
+      id: 2,
+      title: '中秋有哪些习俗',
+      updateTime: '2026-11-07T02:00:00.000Z',
+    }
+    pageSessions.mockResolvedValue(basePage([SESSION, older]))
+    login()
+    const chatStore = useChatStore()
+    chatStore.sessions = [SESSION, older]
+    chatStore.currentSessionId = 2
+
+    mountChat()
+    await flushPromises()
+
+    expect(chatStore.currentSessionId).toBe(2)
+    expect(getSessionDetail).not.toHaveBeenCalled()
+    expect(createSession).not.toHaveBeenCalled()
+  })
+
+  it('未登录时不初始化会话', async () => {
+    const wrapper = mountChat()
+    await flushPromises()
+
+    expect(pageSessions).not.toHaveBeenCalled()
+    expect(createSession).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('请先登录后再提问')
   })
 
   it('发送后按 SSE 的 snapshot + delta + done 更新正文', async () => {
@@ -137,8 +186,6 @@ describe('ChatView', () => {
 
     const wrapper = mountChat()
     await flushPromises()
-    await wrapper.find('.chat__session').trigger('click')
-    await flushPromises()
 
     await wrapper.find('.chat__input').setValue('月饼的由来是什么？')
     await wrapper.find('.chat__send').trigger('click')
@@ -156,8 +203,6 @@ describe('ChatView', () => {
     ask.mockRejectedValue(new ApiError(400, AUDIT_MESSAGE))
 
     const wrapper = mountChat()
-    await flushPromises()
-    await wrapper.find('.chat__session').trigger('click')
     await flushPromises()
 
     await wrapper.find('.chat__input').setValue('今天天气怎么样？')
@@ -180,8 +225,6 @@ describe('ChatView', () => {
     ask.mockRejectedValue(new Error('网络异常'))
 
     const wrapper = mountChat()
-    await flushPromises()
-    await wrapper.find('.chat__session').trigger('click')
     await flushPromises()
 
     await wrapper.find('.chat__input').setValue('月饼的由来是什么？')
@@ -251,8 +294,6 @@ describe('ChatView', () => {
     )
 
     const wrapper = mountChat()
-    await flushPromises()
-    await wrapper.find('.chat__session').trigger('click')
     await flushPromises()
     await flushPromises()
 

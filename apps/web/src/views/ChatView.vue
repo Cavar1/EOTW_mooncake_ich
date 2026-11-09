@@ -285,6 +285,7 @@ function onKeydown(event: KeyboardEvent): void {
   background: var(--color-sidebar);
   border-right: 1px solid var(--color-border);
   overflow-y: auto;
+  scrollbar-color: var(--color-text-muted) var(--color-sidebar);
 }
 
 .chat__sidebar-head {
@@ -400,6 +401,7 @@ function onKeydown(event: KeyboardEvent): void {
   min-height: 0;
   padding: 24px;
   overflow-y: auto;
+  scrollbar-color: var(--color-text-muted) var(--color-bg);
 }
 
 .chat__notice {

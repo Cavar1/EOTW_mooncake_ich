@@ -95,6 +95,7 @@ function goDoc(id: number): void {
   padding: 20px 12px;
   background: var(--color-sidebar);
   overflow-y: auto;
+  scrollbar-color: var(--color-text-muted) var(--color-sidebar);
 }
 
 .doc-sidebar__error {
