@@ -1,5 +1,10 @@
-/** 前台打卡接口：状态查询、完成打卡、阅读上报与单篇已读查询 */
-import type { CheckinReadResult, CheckinReadState, CheckinStatus } from '@mooncake/shared'
+/** 前台打卡接口：状态查询、完成打卡、阅读上报与已读查询 */
+import type {
+  CheckinReadList,
+  CheckinReadResult,
+  CheckinReadState,
+  CheckinStatus,
+} from '@mooncake/shared'
 import { request } from './http'
 
 /** 读当前用户的打卡状态 */
@@ -21,6 +26,12 @@ export async function reportRead(docId: number): Promise<CheckinReadResult> {
     body: JSON.stringify({ docId }),
   })
   return res.data
+}
+
+/** 查当前用户全部已读文档 ID */
+export async function getReadDocIds(): Promise<number[]> {
+  const res = await request<CheckinReadList>('/checkin/reads')
+  return res.data.docIds
 }
 
 /** 查当前用户是否已读完某篇文档 */

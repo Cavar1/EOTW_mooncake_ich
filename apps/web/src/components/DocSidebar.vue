@@ -11,6 +11,8 @@ const props = defineProps<{
   activeCategoryId?: number | null
   /** 当前文章 id */
   activeDocId?: number | null
+  /** 当前用户已读完的文章 id */
+  readDocIds?: ReadonlySet<number>
 }>()
 
 const router = useRouter()
@@ -68,7 +70,10 @@ function goDoc(id: number): void {
             <button
               type="button"
               class="doc-sidebar__doc"
-              :class="{ 'doc-sidebar__doc--active': doc.id === activeDocId }"
+              :class="{
+                'doc-sidebar__doc--active': doc.id === activeDocId,
+                'doc-sidebar__doc--read': readDocIds?.has(doc.id) ?? false,
+              }"
               @click="goDoc(doc.id)"
             >
               {{ doc.docTitle }}
@@ -142,8 +147,12 @@ function goDoc(id: number): void {
   background: rgb(61 54 41 / 12%);
 }
 
+.doc-sidebar__doc--read,
 .doc-sidebar__doc--active {
   color: var(--color-text);
+}
+
+.doc-sidebar__doc--active {
   background: rgb(61 54 41 / 8%);
 }
 

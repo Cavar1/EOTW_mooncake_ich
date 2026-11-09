@@ -8,7 +8,7 @@ const getDoc = vi.fn()
 const getDocBody = vi.fn()
 const pageDocs = vi.fn()
 const listCategories = vi.fn()
-const getReadState = vi.fn()
+const getReadDocIds = vi.fn()
 const reportRead = vi.fn()
 
 vi.mock('vue-router', () => ({
@@ -27,7 +27,7 @@ vi.mock('../../src/api/docCategories', () => ({
 }))
 
 vi.mock('../../src/api/checkin', () => ({
-  getReadState: (...args: unknown[]) => getReadState(...args),
+  getReadDocIds: (...args: unknown[]) => getReadDocIds(...args),
   reportRead: (...args: unknown[]) => reportRead(...args),
   getStatus: vi.fn(),
   complete: vi.fn(),
@@ -50,7 +50,13 @@ function mountView() {
   return mount(DocDetailView, {
     global: {
       plugins: [pinia],
-      stubs: { DocSidebar: { template: '<div class="doc-sidebar-stub" />' } },
+      stubs: {
+        DocSidebar: {
+          name: 'DocSidebar',
+          props: ['activeCategoryId', 'activeDocId', 'readDocIds'],
+          template: '<div class="doc-sidebar-stub" />',
+        },
+      },
     },
   })
 }
@@ -73,40 +79,57 @@ beforeEach(() => {
   getDocBody.mockReset().mockResolvedValue('月饼的正文')
   pageDocs.mockReset().mockResolvedValue({ list: [], total: 0, page: 1, pageSize: 100 })
   listCategories.mockReset().mockResolvedValue([])
-  getReadState.mockReset().mockResolvedValue(false)
+  getReadDocIds.mockReset().mockResolvedValue([])
   reportRead.mockReset().mockResolvedValue({ readCount: 1 })
   pinia = createPinia()
   setActivePinia(pinia)
 })
 
 describe('DocDetailView 打卡阅读上报', () => {
-  it('登录用户内容不足一屏时自动上报并显示已读完', async () => {
+  it('登录用户内容不足一屏时自动上报并立即更新已读状态', async () => {
     login()
     const wrapper = mountView()
     await flushPromises()
     // jsdom 中滚动高度均为 0，视为已到底部
     expect(reportRead).toHaveBeenCalledWith(1)
     expect(wrapper.text()).toContain('已读完')
+    expect(wrapper.findComponent({ name: 'DocSidebar' }).props('readDocIds')).toEqual(new Set([1]))
 
     // 再次滚动不重复上报
     await wrapper.find('.doc-page__content').trigger('scroll')
     expect(reportRead).toHaveBeenCalledTimes(1)
   })
 
-  it('已读过的文章直接显示标识且不再上报', async () => {
+  it('历史已读文章直接显示标识并传给侧栏，不再上报', async () => {
     login()
-    getReadState.mockResolvedValue(true)
+    getReadDocIds.mockResolvedValue([1, 3])
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.text()).toContain('已读完')
+    expect(wrapper.findComponent({ name: 'DocSidebar' }).props('readDocIds')).toEqual(
+      new Set([1, 3]),
+    )
     expect(reportRead).not.toHaveBeenCalled()
   })
 
   it('未登录不查询、不上报、不显示标识', async () => {
     const wrapper = mountView()
     await flushPromises()
-    expect(getReadState).not.toHaveBeenCalled()
+    expect(getReadDocIds).not.toHaveBeenCalled()
     expect(reportRead).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('已读完')
+  })
+
+  it('退出登录后清空侧栏已读状态', async () => {
+    login()
+    getReadDocIds.mockResolvedValue([1])
+    const wrapper = mountView()
+    await flushPromises()
+
+    useAuthStore().markLoggedOut()
+    await flushPromises()
+
+    expect(wrapper.findComponent({ name: 'DocSidebar' }).props('readDocIds')).toEqual(new Set())
     expect(wrapper.text()).not.toContain('已读完')
   })
 })

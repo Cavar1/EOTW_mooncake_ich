@@ -5,6 +5,7 @@ vi.mock('../../src/store/readRecord.js', () => ({
   insertIgnore: vi.fn(),
   countDocsByUser: vi.fn(),
   exists: vi.fn(),
+  listDocIdsByUser: vi.fn(),
 }))
 vi.mock('../../src/store/checkinChat.js', () => ({
   insertIgnore: vi.fn(),
@@ -28,6 +29,7 @@ import {
   complete,
   getStatus,
   hasRead,
+  listReadDocIds,
   recordChatDone,
   reportRead,
 } from '../../src/service/checkin.js'
@@ -148,6 +150,13 @@ describe('service/checkin', () => {
     expect(await hasRead(7, 4)).toBe(false)
     expect(readRecordStore.exists).toHaveBeenNthCalledWith(1, 7, 3)
     expect(readRecordStore.exists).toHaveBeenNthCalledWith(2, 7, 4)
+  })
+
+  it('listReadDocIds 返回当前用户全部已读文档 ID', async () => {
+    vi.mocked(readRecordStore.listDocIdsByUser).mockResolvedValue([2, 3])
+
+    expect(await listReadDocIds(7)).toEqual([2, 3])
+    expect(readRecordStore.listDocIdsByUser).toHaveBeenCalledWith(7)
   })
 
   it('recordChatDone 幂等插入对话记录', async () => {

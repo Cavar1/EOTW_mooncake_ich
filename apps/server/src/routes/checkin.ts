@@ -1,7 +1,8 @@
-/** 前台打卡路由：状态查询、完成打卡、阅读上报与单篇已读查询 */
+/** 前台打卡路由：状态查询、完成打卡、阅读上报与已读查询 */
 import { Router } from 'express'
 import type {
   ApiResponse,
+  CheckinReadList,
   CheckinReadResult,
   CheckinReadState,
   CheckinStatus,
@@ -40,6 +41,18 @@ checkinRouter.post('/complete', async (_req, res, next) => {
   try {
     const data: CheckinStatus = await checkinService.complete(currentUser(res).user.id)
     const body: ApiResponse<CheckinStatus> = { code: 0, message: 'ok', data }
+    res.json(body)
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** 查当前用户全部已读文档 ID */
+checkinRouter.get('/reads', async (_req, res, next) => {
+  try {
+    const docIds = await checkinService.listReadDocIds(currentUser(res).user.id)
+    const data: CheckinReadList = { docIds }
+    const body: ApiResponse<CheckinReadList> = { code: 0, message: 'ok', data }
     res.json(body)
   } catch (err) {
     next(err)

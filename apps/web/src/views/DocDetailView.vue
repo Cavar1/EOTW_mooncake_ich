@@ -8,7 +8,7 @@ import DocSidebar from '../components/DocSidebar.vue'
 import BaseSpinner from '../components/BaseSpinner.vue'
 import { getDoc, getDocBody } from '../api/docs'
 import type { DocSummary } from '../api/docs'
-import { getReadState, reportRead } from '../api/checkin'
+import { getReadDocIds, reportRead } from '../api/checkin'
 import { useAuthStore } from '../stores/auth'
 import { useDocNavStore } from '../stores/docs'
 import { toast } from '../utils/toast'
@@ -25,9 +25,10 @@ const body = ref('')
 const loading = ref(false)
 const loadError = ref('')
 
-/** 正文滚动容器与当前文章的已读完状态 */
+/** 正文滚动容器与当前用户全部已读文章 */
 const contentRef = ref<HTMLElement | null>(null)
-const readDone = ref(false)
+const readDocIds = ref<ReadonlySet<number>>(new Set())
+let readListLoaded = false
 /** 本次会话已上报过的文档 id，避免同一篇重复请求 */
 const reportedIds = new Set<number>()
 
@@ -35,6 +36,8 @@ const docId = computed(() => {
   const id = Number(route.params.id)
   return Number.isInteger(id) && id > 0 ? id : null
 })
+
+const readDone = computed(() => docId.value !== null && readDocIds.value.has(docId.value))
 
 const categoryName = computed(() => {
   if (!doc.value) return ''
@@ -61,7 +64,6 @@ async function loadDoc(id: number): Promise<void> {
   loadError.value = ''
   doc.value = null
   body.value = ''
-  readDone.value = false
   try {
     await docNavStore.ensureCategories()
     doc.value = await getDoc(id)
@@ -69,7 +71,7 @@ async function loadDoc(id: number): Promise<void> {
     // 触发侧栏加载该分类下的文章列表
     void docNavStore.ensureDocs(doc.value.docCategoryId)
     // 先落地已读状态，避免与自动上报互相覆盖
-    await syncReadState(id)
+    await syncReadState()
     await nextTick()
     // 内容不足一屏时直接视为读完
     onContentScroll()
@@ -81,12 +83,13 @@ async function loadDoc(id: number): Promise<void> {
   }
 }
 
-/** 已登录时查询该篇是否已读完（已读状态只置真，不回退） */
-async function syncReadState(id: number): Promise<void> {
-  if (!authStore.loggedIn) return
+/** 已登录时查询一次全部已读文章，切换文章时直接复用 */
+async function syncReadState(): Promise<void> {
+  if (!authStore.loggedIn || readListLoaded) return
   try {
-    const read = await getReadState(id)
-    if (read && docId.value === id) readDone.value = true
+    const docIds = await getReadDocIds()
+    readDocIds.value = new Set(docIds)
+    readListLoaded = true
   } catch {
     // 查询失败不影响阅读，滚动上报会再兜底
   }
@@ -99,7 +102,7 @@ function reportReadIfNeeded(): void {
   reportedIds.add(id)
   void reportRead(id)
     .then(() => {
-      if (docId.value === id) readDone.value = true
+      if (authStore.loggedIn) readDocIds.value = new Set(readDocIds.value).add(id)
     })
     .catch(() => {
       reportedIds.delete(id)
@@ -118,12 +121,13 @@ watch(
   () => authStore.loggedIn,
   (loggedIn) => {
     if (!loggedIn) {
-      readDone.value = false
+      readDocIds.value = new Set()
+      readListLoaded = false
+      reportedIds.clear()
       return
     }
-    const id = docId.value
-    if (id == null) return
-    void syncReadState(id).then(() => {
+    if (docId.value == null) return
+    void syncReadState().then(() => {
       void nextTick(() => onContentScroll())
     })
   },
@@ -132,7 +136,11 @@ watch(
 
 <template>
   <div class="doc-page">
-    <DocSidebar :active-category-id="doc?.docCategoryId" :active-doc-id="docId" />
+    <DocSidebar
+      :active-category-id="doc?.docCategoryId"
+      :active-doc-id="docId"
+      :read-doc-ids="readDocIds"
+    />
     <article ref="contentRef" class="doc-page__content" @scroll="onContentScroll">
       <div v-if="loading && !doc" class="doc-page__loading">
         <BaseSpinner label="正在加载文章…" />

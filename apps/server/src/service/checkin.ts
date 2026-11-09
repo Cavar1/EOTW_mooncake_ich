@@ -45,6 +45,11 @@ export async function hasRead(userId: number, docId: number): Promise<boolean> {
   return readRecordStore.exists(userId, docId)
 }
 
+/** 查当前用户全部已读文档 ID */
+export async function listReadDocIds(userId: number): Promise<number[]> {
+  return readRecordStore.listDocIdsByUser(userId)
+}
+
 /** 完成打卡：已完成幂等返回；条件不足抛 400 */
 export async function complete(userId: number): Promise<CheckinStatus> {
   const existing = await checkinStore.findByUser(userId)

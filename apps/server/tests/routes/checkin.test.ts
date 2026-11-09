@@ -14,6 +14,7 @@ vi.mock('../../src/service/checkin.js', () => ({
   complete: vi.fn(),
   reportRead: vi.fn(),
   hasRead: vi.fn(),
+  listReadDocIds: vi.fn(),
 }))
 
 import { createApp } from '../../src/app.js'
@@ -69,6 +70,23 @@ describe('routes/checkin', () => {
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ code: 0, message: 'ok', data: status })
     expect(checkinService.complete).toHaveBeenCalledWith(7)
+  })
+
+  it('查全部已读文档 ID', async () => {
+    vi.mocked(checkinService.listReadDocIds).mockResolvedValue([2, 3])
+
+    const res = await request(authedApp()).get('/api/checkin/reads').set('Authorization', AUTH)
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: { docIds: [2, 3] } })
+    expect(checkinService.listReadDocIds).toHaveBeenCalledWith(7)
+  })
+
+  it('未登录查询全部已读文档返回 401', async () => {
+    const res = await request(createApp()).get('/api/checkin/reads')
+
+    expect(res.status).toBe(401)
+    expect(checkinService.listReadDocIds).not.toHaveBeenCalled()
   })
 
   it('上报阅读返回最新计数', async () => {

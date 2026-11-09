@@ -38,6 +38,20 @@ export async function exists(userId: number, docId: number): Promise<boolean> {
   return row !== null
 }
 
+/** 内部：已读文档 ID 行 */
+interface ReadDocIdRow extends RowDataPacket {
+  docId: number
+}
+
+/** 查某用户全部已读文档 ID */
+export async function listDocIdsByUser(userId: number): Promise<number[]> {
+  const rows = await queryRows<ReadDocIdRow>(
+    'SELECT doc_id AS docId FROM cake_read_record WHERE user_id = ? ORDER BY doc_id',
+    [userId],
+  )
+  return rows.map((row) => row.docId)
+}
+
 /** 管理端统计：读完总人次、读完用户数、被读文档数 */
 export interface ReadTotals {
   totalReads: number

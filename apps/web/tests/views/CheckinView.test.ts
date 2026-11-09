@@ -82,7 +82,7 @@ describe('CheckinView', () => {
 
     const button = wrapper.find('.checkin__submit')
     expect(button.attributes('disabled')).toBeUndefined()
-    expect(button.text()).toBe('完成打卡')
+    expect(button.text()).toBe('点击完成打卡')
 
     await button.trigger('click')
     await flushPromises()

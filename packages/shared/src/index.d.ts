@@ -112,6 +112,11 @@ export interface CheckinReadState {
   read: boolean
 }
 
+/** 当前用户全部已读文档 ID（文章侧栏隐性提示用） */
+export interface CheckinReadList {
+  docIds: number[]
+}
+
 /** 文章读完统计汇总数字 */
 export interface AdminReadStatsSummary {
   /** 读完总人次 */

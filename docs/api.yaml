@@ -502,6 +502,24 @@ paths:
           $ref: '#/components/responses/Error'
 
   /checkin/reads:
+    get:
+      tags: [打卡]
+      summary: 查当前用户全部已读文档 ID
+      description: 文章侧栏已读隐性提示用，一次返回全部 ID，避免逐篇查询。
+      responses:
+        '200':
+          description: 已读文档 ID 列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/CheckinReadList'
+        '401':
+          $ref: '#/components/responses/Error'
     post:
       tags: [打卡]
       summary: 上报读完某篇文档
@@ -2285,3 +2303,12 @@ components:
         read:
           type: boolean
           description: 当前用户是否已读完该篇
+    CheckinReadList:
+      type: object
+      description: 当前用户全部已读文档 ID
+      properties:
+        docIds:
+          type: array
+          items:
+            type: integer
+          description: 已读完并计入打卡阅读次数的文档 ID
