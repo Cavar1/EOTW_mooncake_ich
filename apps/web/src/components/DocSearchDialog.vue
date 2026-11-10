@@ -160,6 +160,7 @@ function goDoc(id: number): void {
   margin-top: 16px;
   max-height: 50vh;
   overflow-y: auto;
+  scrollbar-color: var(--color-text-muted) var(--color-card);
 }
 
 .doc-search__hint {
