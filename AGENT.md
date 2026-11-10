@@ -64,7 +64,7 @@ mooncake-ich/
 - 模型接入：OpenAI 兼容协议（DeepSeek），`config/env.ts` 的 `llm.*` 统一配置；主模型默认 `deepseek-flash` 且开启思考模式，影子 AI 默认同款但关闭思考模式。
 - API 与事务解耦：`POST /api/chat/sessions/{id}/messages` 只做归属校验、并发校验、影子审核与落库，随后在进程内拉起后台事务并立即返回 `messageId`；全部流式读取统一走 `GET /api/chat/messages/{id}/stream`（先 Redis 快照、再按间隔轮询增量、结束以数据库为准）。
 - 注入提示词：管理员维护多条、互斥启用一条；每次请求前把启用项临时追加为最后一条 `system` 消息，不落库，用户端与管理端记录均不可见。
-- 站内资料工具：`get_doc_body`（按 id 返回正文）、`search_docs`（标题 LIKE + 正文全文索引检索，按关键词计数排序，仅返回基础信息与命中率）。
+- 站内资料工具：`get_doc_body`（按 id 返回正文）、`search_docs`（标题 LIKE + 正文全文索引检索，标题命中优先、正文相关度其次，仅返回基础信息与相关度）。
 - 思维链与工具调用只落库供管理端查看，不对用户端暴露；进行中按 `phase`（thinking / tool / writing）显示「想一下」「看看文章」提示。
 
 ## 五、开发约定

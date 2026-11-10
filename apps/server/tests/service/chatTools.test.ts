@@ -65,15 +65,14 @@ describe('service/chatTools', () => {
     expect(result).toEqual({ error: '文章不存在' })
   })
 
-  it('关键词搜索返回基础信息与命中统计且不含正文', async () => {
+  it('关键词搜索返回基础信息与相关度且不含正文', async () => {
     vi.mocked(docStore.searchByKeyword).mockResolvedValue([
       {
         id: 1,
         docTitle: '广式莲蓉月饼',
         docCategoryId: 2,
         docReference: '非遗名录',
-        hits: 3,
-        hitRate: 0.01,
+        relevance: 1.25,
       },
     ])
 
@@ -88,8 +87,7 @@ describe('service/chatTools', () => {
           docTitle: '广式莲蓉月饼',
           docCategoryId: 2,
           docReference: '非遗名录',
-          hits: 3,
-          hitRate: 0.01,
+          relevance: 1.25,
         },
       ],
     })

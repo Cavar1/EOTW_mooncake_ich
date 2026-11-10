@@ -126,16 +126,14 @@ export async function findDetailById(id: number, tx?: TxHelpers): Promise<DocDet
   return queryRow<DocDetailRow>(sql, [id])
 }
 
-/** 关键词搜索命中的文档（仅基础信息 + 命中统计） */
+/** 关键词搜索命中的文档（仅基础信息 + 正文相关度） */
 export interface DocSearchHit {
   id: number
   docTitle: string
   docCategoryId: number
   docReference: string
-  /** 关键词出现总次数（标题 + 正文） */
-  hits: number
-  /** 命中比例：出现总次数 / 文本总字符数 */
-  hitRate: number
+  /** 正文全文检索相关度 */
+  relevance: number
 }
 
 /** 内部：关键词搜索行 */
@@ -144,42 +142,35 @@ interface DocSearchRow extends RowDataPacket {
   docTitle: string
   docCategoryId: number
   docReference: string
-  titleRemoved: number
-  bodyRemoved: number
-  textLength: number
+  relevance: number
+  titleMatched: number
 }
 
-/** 按关键词检索未删除文档：标题用 LIKE、正文用全文索引，统计出现次数并倒序取前 limit 条 */
+/** 按关键词检索未删除文档：标题命中优先，正文按全文相关度倒序取前 limit 条 */
 export async function searchByKeyword(keyword: string, limit: number): Promise<DocSearchHit[]> {
-  const needleLength = [...keyword].length
-  if (needleLength === 0) {
+  if (keyword.length === 0) {
     return []
   }
   const rows = await queryRows<DocSearchRow>(
     `SELECT d.id, d.doc_title AS docTitle, d.doc_category_id AS docCategoryId,
       d.doc_reference AS docReference,
-      CHAR_LENGTH(d.doc_title) - CHAR_LENGTH(REPLACE(LOWER(d.doc_title), LOWER(?), '')) AS titleRemoved,
-      CHAR_LENGTH(b.doc_body) - CHAR_LENGTH(REPLACE(LOWER(b.doc_body), LOWER(?), '')) AS bodyRemoved,
-      CHAR_LENGTH(d.doc_title) + CHAR_LENGTH(b.doc_body) AS textLength
+      MATCH (b.doc_body) AGAINST (? IN NATURAL LANGUAGE MODE) AS relevance,
+      d.doc_title LIKE CONCAT('%', ?, '%') AS titleMatched
       FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id
       WHERE d.delete_time IS NULL
         AND (d.doc_title LIKE CONCAT('%', ?, '%')
           OR MATCH (b.doc_body) AGAINST (? IN NATURAL LANGUAGE MODE))
-      ORDER BY (titleRemoved + bodyRemoved) DESC, d.id ASC
+      ORDER BY titleMatched DESC, relevance DESC, d.id ASC
       LIMIT ?`,
     [keyword, keyword, keyword, keyword, limit],
   )
-  return rows.map((row) => {
-    const hits = Math.floor((row.titleRemoved + row.bodyRemoved) / needleLength)
-    return {
-      id: row.id,
-      docTitle: row.docTitle,
-      docCategoryId: row.docCategoryId,
-      docReference: row.docReference,
-      hits,
-      hitRate: row.textLength > 0 ? Number((hits / row.textLength).toFixed(4)) : 0,
-    }
-  })
+  return rows.map((row) => ({
+    id: row.id,
+    docTitle: row.docTitle,
+    docCategoryId: row.docCategoryId,
+    docReference: row.docReference,
+    relevance: Number(row.relevance.toFixed(4)),
+  }))
 }
 
 /** 新增文档（属性与正文同事务写入），返回完整详情 */

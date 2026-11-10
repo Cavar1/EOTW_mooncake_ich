@@ -1,4 +1,4 @@
-/** 对话工具：站内资料按 id 查正文、按关键词检索（只返回基础信息与命中率） */
+/** 对话工具：站内资料按 id 查正文、按关键词检索（只返回基础信息与相关度） */
 import { env } from '../config/env.js'
 import * as docBodyStore from '../store/docBody.js'
 import * as docStore from '../store/doc.js'
@@ -57,7 +57,7 @@ const searchDocsTool: ChatTool = {
     function: {
       name: 'search_docs',
       description:
-        '按关键词检索本站月饼与中秋主题的资料。返回各文章的 id、标题、分类、参考来源与关键词命中率，不含正文；需要正文时再用 get_doc_body 按 id 查询。',
+        '按关键词检索本站月饼与中秋主题的资料。返回各文章的 id、标题、分类、参考来源与正文相关度，不含正文；需要正文时再用 get_doc_body 按 id 查询。',
       parameters: {
         type: 'object',
         properties: {
