@@ -797,7 +797,7 @@ paths:
     delete:
       tags: [管理端]
       summary: 删除分类
-      description: 分类下仍有文档时返回 409（需先把文档改到其它分类再删除）。
+      description: 软删除（仅标记 delete_time）。分类下仍有未删除文档时返回 409（需先把文档改到其它分类再删除）；仅剩软删除文档时可删除，删除后同名分类可重建。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       responses:

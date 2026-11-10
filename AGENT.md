@@ -94,7 +94,8 @@ mooncake-ich/
 
 - 表名 `cake_` 前缀；每张表的建表 SQL 单独放在 `docs/` 下，命名 `cake_xxx.sql`，带字段注释。
 - `cake_user` 与 `cake_admin` 的密码字段为 `varchar(100)`，存 bcrypt 哈希；`name` 为 `varchar(50)`。应用层统一限制：用户名最多 50 个字符、明文密码最多 24 个字符（UTF-8 编码后不得超过 bcrypt 的 72 字节，service 层用 `bcrypt.truncates()` 兜底）。
-- `cake_user`、`cake_doc`、`cake_chat_session` 使用可空 `delete_time` 软删除；正常业务查询只取 `delete_time IS NULL`，交互统计仍 JOIN 已软删除主体以保留用户名、文档标题与历史记录。已有数据库升级时需先为这三表补 `delete_time` 字段。
+- `cake_user`、`cake_doc`、`cake_chat_session`、`cake_doc_category` 使用可空 `delete_time` 软删除；正常业务查询只取 `delete_time IS NULL`，交互统计仍 JOIN 已软删除主体以保留用户名、文档标题与历史记录。已有数据库升级时需先为这四表补 `delete_time` 字段。
+- `cake_doc_category` 的分类名唯一约束建在生成列 `active_name`（未删除时等于 `category_name`，已删除为 NULL）上：同名活跃分类仍由唯一索引 `cake_doc_category_active_name_uindex` 兜底，已删除分类名可复用。存量库迁移还需 `DROP INDEX cake_doc_category_name_uindex` 并补生成列与新唯一索引（完整迁移 SQL 见 `.agent/plan/doc-category-soft-delete.md`）。
 
 ### 工作流
 

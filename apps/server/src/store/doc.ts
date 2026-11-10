@@ -107,12 +107,13 @@ export async function findById(id: number): Promise<DocEntity | null> {
   return queryRow<DocEntityRow>(`${DOC_SELECT} WHERE id = ? AND delete_time IS NULL`, [id])
 }
 
-/** 统计某分类下的未删除文档数 */
-export async function countByCategory(categoryId: number): Promise<number> {
-  const rows = await queryRows<TotalRow>(
-    'SELECT COUNT(*) AS total FROM cake_doc WHERE doc_category_id = ? AND delete_time IS NULL',
-    [categoryId],
-  )
+/** 统计某分类下的未删除文档数；传入 tx 时在事务内执行 */
+export async function countByCategory(categoryId: number, tx?: TxHelpers): Promise<number> {
+  const sql =
+    'SELECT COUNT(*) AS total FROM cake_doc WHERE doc_category_id = ? AND delete_time IS NULL'
+  const rows = tx
+    ? await tx.queryRows<TotalRow>(sql, [categoryId])
+    : await queryRows<TotalRow>(sql, [categoryId])
   return rows[0]?.total ?? 0
 }
 

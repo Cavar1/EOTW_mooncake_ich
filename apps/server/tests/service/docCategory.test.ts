@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../src/store/docCategory.js', () => ({
   list: vi.fn(),
   findById: vi.fn(),
+  lockById: vi.fn(),
   existsByName: vi.fn(),
   listWithDocCount: vi.fn(),
   create: vi.fn(),
@@ -23,6 +24,11 @@ vi.mock('../../src/store/redis.js', async (importOriginal) => {
     cacheDelPattern: vi.fn(),
   }
 })
+
+vi.mock('../../src/store/db.js', () => ({
+  // 事务助手直接执行回调并传入空 tx，store 均已 mock，不依赖真实数据库
+  withTransaction: vi.fn(async (fn: (tx: object) => Promise<unknown>) => fn({})),
+}))
 
 import * as cache from '../../src/store/redis.js'
 import * as docStore from '../../src/store/doc.js'
@@ -119,14 +125,14 @@ describe('service/docCategory', () => {
   })
 
   it('删除时分类不存在抛 404', async () => {
-    vi.mocked(categoryStore.findById).mockResolvedValue(null)
+    vi.mocked(categoryStore.lockById).mockResolvedValue(null)
 
     await expect(deleteCategory(1)).rejects.toMatchObject({ code: 404 })
     expect(categoryStore.remove).not.toHaveBeenCalled()
   })
 
-  it('删除被文档引用的分类抛 409 且不删库', async () => {
-    vi.mocked(categoryStore.findById).mockResolvedValue(category)
+  it('删除被未删除文档引用的分类抛 409 且不删库', async () => {
+    vi.mocked(categoryStore.lockById).mockResolvedValue(category)
     vi.mocked(docStore.countByCategory).mockResolvedValue(2)
 
     await expect(deleteCategory(1)).rejects.toMatchObject({
@@ -136,20 +142,22 @@ describe('service/docCategory', () => {
     expect(categoryStore.remove).not.toHaveBeenCalled()
   })
 
-  it('删除遇到外键引用错误时兜底为 409', async () => {
-    vi.mocked(categoryStore.findById).mockResolvedValue(category)
-    vi.mocked(docStore.countByCategory).mockResolvedValue(0)
-    vi.mocked(categoryStore.remove).mockRejectedValue({ code: 'ER_ROW_IS_REFERENCED_2' })
+  it('新增与已软删除分类同名的分类可复用该名字', async () => {
+    // 已删分类不参与 existsByName 判重，唯一索引只约束活跃分类名
+    vi.mocked(categoryStore.existsByName).mockResolvedValue(false)
+    vi.mocked(categoryStore.create).mockResolvedValue({ id: 2, categoryName: '历史发展' })
 
-    await expect(deleteCategory(1)).rejects.toMatchObject({ code: 409 })
+    expect(await createCategory('历史发展')).toEqual({ id: 2, categoryName: '历史发展' })
+    expect(categoryStore.create).toHaveBeenCalledWith('历史发展')
   })
 
-  it('删除成功后失效分类缓存与前台分页缓存', async () => {
-    vi.mocked(categoryStore.findById).mockResolvedValue(category)
+  it('仅剩软删除文档的分类可删除，事务内软删除并失效缓存', async () => {
+    vi.mocked(categoryStore.lockById).mockResolvedValue(category)
     vi.mocked(docStore.countByCategory).mockResolvedValue(0)
 
     await deleteCategory(1)
-    expect(categoryStore.remove).toHaveBeenCalledWith(1)
+    expect(docStore.countByCategory).toHaveBeenCalledWith(1, expect.anything())
+    expect(categoryStore.remove).toHaveBeenCalledWith(1, expect.anything())
     expect(cache.cacheDel).toHaveBeenCalledWith(['doc:categories'])
     expect(cache.cacheDelPattern).toHaveBeenCalledWith('doc:web:page:*')
   })

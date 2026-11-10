@@ -1,19 +1,14 @@
-/** 文档分类管理业务逻辑（管理端）：列表带文档数、单个查询、新增、改名、删除（写后失效前台分类缓存） */
+/** 文档分类管理业务逻辑（管理端）：列表带文档数、单个查询、新增、改名、软删除（写后失效前台分类缓存） */
 import * as docStore from '../store/doc.js'
 import * as docCategoryStore from '../store/docCategory.js'
 import type { DocCategoryEntity, DocCategoryWithCount } from '../store/docCategory.js'
+import { withTransaction } from '../store/db.js'
 import { cacheDel, cacheDelPattern, cacheKeys } from '../store/redis.js'
 import { BusinessError } from './errors.js'
 
 /** 判别 MySQL 唯一键冲突（并发下判重失手由唯一索引兜底） */
 function isDuplicateEntry(err: unknown): boolean {
   return (err as { code?: string } | null | undefined)?.code === 'ER_DUP_ENTRY'
-}
-
-/** 判别 MySQL 外键引用冲突（并发下删除前仍有文档插入时由外键兜底） */
-function isRowReferenced(err: unknown): boolean {
-  const code = (err as { code?: string } | null | undefined)?.code
-  return code === 'ER_ROW_IS_REFERENCED_2' || code === 'ER_ROW_IS_REFERENCED'
 }
 
 /** 分类列表（含各分类文档数，管理端低频直查，不走缓存以保证文档数实时） */
@@ -69,20 +64,18 @@ export async function renameCategory(id: number, categoryName: string): Promise<
   return { id, categoryName }
 }
 
-/** 删除分类：存在性校验、仍被文档引用时拒绝删除，成功后失效分类缓存与前台分页缓存 */
+/** 删除分类：事务内锁定分类行（阻止并发新文档引用），仍有未删除文档时拒绝，软删除后失效分类缓存与前台分页缓存 */
 export async function deleteCategory(id: number): Promise<void> {
-  await getCategory(id)
-  if ((await docStore.countByCategory(id)) > 0) {
-    throw new BusinessError(409, '该分类下仍有文档，无法删除')
-  }
-  try {
-    await docCategoryStore.remove(id)
-  } catch (err) {
-    if (isRowReferenced(err)) {
+  await withTransaction(async (tx) => {
+    const category = await docCategoryStore.lockById(id, tx)
+    if (!category) {
+      throw new BusinessError(404, '文档分类不存在')
+    }
+    if ((await docStore.countByCategory(id, tx)) > 0) {
       throw new BusinessError(409, '该分类下仍有文档，无法删除')
     }
-    throw err
-  }
+    await docCategoryStore.remove(id, tx)
+  })
   await cacheDel([cacheKeys.docCategories])
   await cacheDelPattern(cacheKeys.webDocPagePattern)
 }
