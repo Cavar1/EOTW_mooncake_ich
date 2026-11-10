@@ -50,8 +50,19 @@ describe('service/adminUsers', () => {
     vi.mocked(userStore.page).mockResolvedValue(pageData)
 
     expect(await pageUsers(2, 10)).toEqual(pageData)
-    expect(userStore.page).toHaveBeenCalledWith(2, 10)
+    expect(userStore.page).toHaveBeenCalledWith(2, 10, undefined)
     expect(cache.cacheSet).toHaveBeenCalledWith('user:page:2:10', pageData)
+  })
+
+  it('按用户名查找时透传关键词并使用含关键词的缓存 key', async () => {
+    const pageData = { list: [user], total: 1, page: 1, pageSize: 10 }
+    vi.mocked(cache.cacheGet).mockResolvedValue(null)
+    vi.mocked(userStore.page).mockResolvedValue(pageData)
+
+    expect(await pageUsers(1, 10, 'test')).toEqual(pageData)
+    expect(userStore.page).toHaveBeenCalledWith(1, 10, 'test')
+    expect(cache.cacheGet).toHaveBeenCalledWith('user:page:1:10:name:test')
+    expect(cache.cacheSet).toHaveBeenCalledWith('user:page:1:10:name:test', pageData)
   })
 
   it('分页查询命中缓存时不查库', async () => {

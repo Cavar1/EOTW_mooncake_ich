@@ -9,9 +9,15 @@ export interface AdminDetail {
   createTime: string
 }
 
-/** 分页读管理员 */
-export async function listAdmins(page: number, pageSize: number): Promise<PageResult<AdminDetail>> {
-  const res = await request<PageResult<AdminDetail>>('/admin/admins', { query: { page, pageSize } })
+/** 分页读管理员，可按用户名模糊过滤 */
+export async function listAdmins(
+  page: number,
+  pageSize: number,
+  name?: string,
+): Promise<PageResult<AdminDetail>> {
+  const res = await request<PageResult<AdminDetail>>('/admin/admins', {
+    query: { page, pageSize, name },
+  })
   return res.data
 }
 

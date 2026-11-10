@@ -523,7 +523,50 @@ describe('routes/admin', () => {
 
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ code: 0, message: 'ok', data: pageData })
-    expect(adminUserService.pageUsers).toHaveBeenCalledWith(1, 20)
+    expect(adminUserService.pageUsers).toHaveBeenCalledWith(1, 20, undefined)
+  })
+
+  it('用户分页按用户名查找并透传关键词', async () => {
+    const pageData = { list: [], total: 0, page: 1, pageSize: 20 }
+    vi.mocked(adminUserService.pageUsers).mockResolvedValue(pageData)
+
+    const res = await request(authedApp())
+      .get('/api/admin/users?name=tester')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(adminUserService.pageUsers).toHaveBeenCalledWith(1, 20, 'tester')
+  })
+
+  it('用户分页 name 非法时返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .get(`/api/admin/users?name=${'a'.repeat(51)}`)
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(400)
+    expect(adminUserService.pageUsers).not.toHaveBeenCalled()
+  })
+
+  it('管理员分页按用户名查找并透传关键词', async () => {
+    const pageData = { list: [], total: 0, page: 1, pageSize: 20 }
+    vi.mocked(adminService.pageAdmins).mockResolvedValue(pageData)
+
+    const res = await request(authedApp())
+      .get('/api/admin/admins?name=root')
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: pageData })
+    expect(adminService.pageAdmins).toHaveBeenCalledWith(1, 20, 'root')
+  })
+
+  it('管理员分页 name 非法时返回 400 且不调用 service', async () => {
+    const res = await request(authedApp())
+      .get(`/api/admin/admins?name=${'a'.repeat(51)}`)
+      .set('Authorization', 'Bearer good-token')
+
+    expect(res.status).toBe(400)
+    expect(adminService.pageAdmins).not.toHaveBeenCalled()
   })
 
   it('新增用户缺少用户名返回 400 且不调用 service', async () => {

@@ -1,4 +1,4 @@
-<!-- 用户管理：分页列表 + 新增/编辑弹窗 + 删除确认 + 吊销会话 -->
+<!-- 用户管理：按名查找 + 分页列表 + 新增/编辑弹窗 + 删除确认 + 吊销会话 -->
 <script setup lang="ts">
 import {
   NButton,
@@ -26,6 +26,8 @@ const page = ref(1)
 const total = ref(0)
 const rows = ref<UserDetail[]>([])
 const loading = ref(false)
+const nameInput = ref('')
+const searchName = ref<string | undefined>(undefined)
 
 const modalVisible = ref(false)
 const editingId = ref<number | null>(null)
@@ -56,7 +58,7 @@ const pagination = computed(() => ({
 async function loadList(): Promise<void> {
   loading.value = true
   try {
-    const result = await usersApi.listUsers(page.value, pageSize)
+    const result = await usersApi.listUsers(page.value, pageSize, searchName.value)
     rows.value = result.list
     total.value = result.total
   } catch (err) {
@@ -64,6 +66,14 @@ async function loadList(): Promise<void> {
   } finally {
     loading.value = false
   }
+}
+
+/** 按用户名模糊查找，回到第 1 页 */
+function onSearch(): void {
+  const keyword = nameInput.value.trim()
+  searchName.value = keyword === '' ? undefined : keyword
+  page.value = 1
+  void loadList()
 }
 
 function openCreate(): void {
@@ -202,7 +212,18 @@ onMounted(() => {
         <span class="panel__title">用户管理</span>
         <p class="panel__desc">共 {{ total }} 个前台用户，可新增、改名、重置密码或删除</p>
       </div>
-      <NButton type="primary" @click="openCreate">新增用户</NButton>
+      <NSpace align="center">
+        <NInput
+          v-model:value="nameInput"
+          clearable
+          placeholder="按用户名查找"
+          style="width: 180px"
+          @keyup.enter="onSearch"
+          @clear="onSearch"
+        />
+        <NButton type="primary" ghost @click="onSearch">查询</NButton>
+        <NButton type="primary" @click="openCreate">新增用户</NButton>
+      </NSpace>
     </div>
 
     <NDataTable

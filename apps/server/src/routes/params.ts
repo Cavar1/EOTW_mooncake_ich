@@ -88,6 +88,30 @@ export function optionalPositiveIntQuery(
   return parsed
 }
 
+/** 取可选字符串 query 参数；未提供或 trim 后为空返回 undefined，非字符串或超长抛 400 */
+export function optionalStringQuery(
+  req: Request,
+  field: string,
+  label: string,
+  maxLength?: number,
+): string | undefined {
+  const value = req.query[field]
+  if (value === undefined) {
+    return undefined
+  }
+  if (typeof value !== 'string') {
+    throw new BusinessError(400, `${label}必须为字符串`)
+  }
+  const trimmed = value.trim()
+  if (trimmed === '') {
+    return undefined
+  }
+  if (maxLength !== undefined && countChars(trimmed) > maxLength) {
+    throw new BusinessError(400, `${label}不能超过 ${maxLength} 个字符`)
+  }
+  return trimmed
+}
+
 /** 取必填字符串字段，缺失或非字符串抛 400；给定 maxLength 时超长同样抛 400 */
 export function requireString(
   body: unknown,

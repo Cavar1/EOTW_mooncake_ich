@@ -9,6 +9,7 @@ import {
   MAX_NAME_CHARS,
   MAX_PASSWORD_CHARS,
   optionalString,
+  optionalStringQuery,
   parseId,
   parsePageQuery,
   requireString,
@@ -18,11 +19,12 @@ export const adminAdminsRouter = Router()
 
 adminAdminsRouter.use(requireAdmin)
 
-/** 分页读管理员 */
+/** 分页读管理员，可按用户名模糊过滤 */
 adminAdminsRouter.get('/', async (req, res, next) => {
   try {
     const { page, pageSize } = parsePageQuery(req)
-    const data: AdminPage = await adminService.pageAdmins(page, pageSize)
+    const name = optionalStringQuery(req, 'name', '用户名', MAX_NAME_CHARS)
+    const data: AdminPage = await adminService.pageAdmins(page, pageSize, name)
     const body: ApiResponse<AdminPage> = { code: 0, message: 'ok', data }
     res.json(body)
   } catch (err) {

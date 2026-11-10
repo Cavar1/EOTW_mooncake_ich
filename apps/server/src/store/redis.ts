@@ -219,7 +219,10 @@ export async function rawSet(key: string, value: string): Promise<void> {
 /** 业务缓存 key 构造（集中管理，避免跨文件拼写不一致） */
 export const cacheKeys = {
   admin: (id: number): string => `admin:${id}`,
-  adminPage: (pageNo: number, pageSize: number): string => `admin:page:${pageNo}:${pageSize}`,
+  adminPage: (pageNo: number, pageSize: number, name?: string): string =>
+    name === undefined
+      ? `admin:page:${pageNo}:${pageSize}`
+      : `admin:page:${pageNo}:${pageSize}:name:${encodeURIComponent(name)}`,
   adminPagePattern: 'admin:page:*',
   adminToken: (token: string): string => `auth:admin-token:${token}`,
   docDetail: (id: number): string => `doc:detail:${id}`,
@@ -227,7 +230,10 @@ export const cacheKeys = {
   docPagePattern: 'doc:page:*',
   docCategories: 'doc:categories',
   user: (id: number): string => `user:${id}`,
-  userPage: (pageNo: number, pageSize: number): string => `user:page:${pageNo}:${pageSize}`,
+  userPage: (pageNo: number, pageSize: number, name?: string): string =>
+    name === undefined
+      ? `user:page:${pageNo}:${pageSize}`
+      : `user:page:${pageNo}:${pageSize}:name:${encodeURIComponent(name)}`,
   userPagePattern: 'user:page:*',
   userToken: (token: string): string => `auth:user-token:${token}`,
   webDocSummary: (id: number): string => `doc:web:summary:${id}`,

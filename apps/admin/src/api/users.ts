@@ -9,9 +9,15 @@ export interface UserDetail {
   createTime: string
 }
 
-/** 分页读用户 */
-export async function listUsers(page: number, pageSize: number): Promise<PageResult<UserDetail>> {
-  const res = await request<PageResult<UserDetail>>('/admin/users', { query: { page, pageSize } })
+/** 分页读用户，可按用户名模糊过滤 */
+export async function listUsers(
+  page: number,
+  pageSize: number,
+  name?: string,
+): Promise<PageResult<UserDetail>> {
+  const res = await request<PageResult<UserDetail>>('/admin/users', {
+    query: { page, pageSize, name },
+  })
   return res.data
 }
 

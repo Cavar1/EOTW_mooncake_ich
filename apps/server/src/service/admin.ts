@@ -15,14 +15,18 @@ function isDuplicateEntry(err: unknown): boolean {
   return (err as { code?: string } | null | undefined)?.code === 'ER_DUP_ENTRY'
 }
 
-/** 分页查询管理员（优先缓存） */
-export async function pageAdmins(pageNo: number, pageSize: number): Promise<AdminPage> {
-  const key = cacheKeys.adminPage(pageNo, pageSize)
+/** 分页查询管理员（优先缓存），可按用户名模糊过滤 */
+export async function pageAdmins(
+  pageNo: number,
+  pageSize: number,
+  name?: string,
+): Promise<AdminPage> {
+  const key = cacheKeys.adminPage(pageNo, pageSize, name)
   const cached = await cacheGet<AdminPage>(key)
   if (cached) {
     return cached
   }
-  const page = await adminStore.page(pageNo, pageSize)
+  const page = await adminStore.page(pageNo, pageSize, name)
   await cacheSet(key, page)
   return page
 }

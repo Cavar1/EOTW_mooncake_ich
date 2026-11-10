@@ -1256,10 +1256,17 @@ paths:
     get:
       tags: [管理端]
       summary: 分页读管理员
-      description: 分页返回全部管理员；密码永不返回。
+      description: 分页返回全部管理员，可按用户名模糊查找；密码永不返回。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
+        - name: name
+          in: query
+          required: false
+          description: 用户名关键词，模糊匹配，最长 50 个字符
+          schema:
+            type: string
+            maxLength: 50
       responses:
         '200':
           description: 管理员分页列表
@@ -1451,10 +1458,17 @@ paths:
     get:
       tags: [管理端]
       summary: 分页读用户
-      description: 分页返回全部前台用户；密码永不返回。
+      description: 分页返回全部前台用户，可按用户名模糊查找；密码永不返回。
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/PageSizeParam'
+        - name: name
+          in: query
+          required: false
+          description: 用户名关键词，模糊匹配，最长 50 个字符
+          schema:
+            type: string
+            maxLength: 50
       responses:
         '200':
           description: 用户分页列表

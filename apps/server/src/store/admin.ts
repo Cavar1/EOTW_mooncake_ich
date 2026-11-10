@@ -56,14 +56,24 @@ interface HitRow extends RowDataPacket {
 /** 基础查询 */
 const ADMIN_SELECT = 'SELECT id, name, create_time AS createTime FROM cake_admin'
 
-/** 分页查询管理员 */
-export async function page(pageNo: number, pageSize: number): Promise<AdminPage> {
+/** 转义 LIKE 通配符，使关键词按字面量匹配 */
+function escapeLike(keyword: string): string {
+  return keyword.replace(/[\\%_]/g, (ch) => `\\${ch}`)
+}
+
+/** 分页查询管理员，可按用户名模糊过滤 */
+export async function page(pageNo: number, pageSize: number, name?: string): Promise<AdminPage> {
   const offset = (pageNo - 1) * pageSize
-  const list = await queryRows<AdminEntityRow>(`${ADMIN_SELECT} ORDER BY id LIMIT ? OFFSET ?`, [
-    pageSize,
-    offset,
-  ])
-  const totals = await queryRows<TotalRow>('SELECT COUNT(*) AS total FROM cake_admin')
+  const where = name === undefined ? '' : ' WHERE name LIKE ?'
+  const params: ExecuteValues[] = name === undefined ? [] : [`%${escapeLike(name)}%`]
+  const list = await queryRows<AdminEntityRow>(
+    `${ADMIN_SELECT}${where} ORDER BY id LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset],
+  )
+  const totals = await queryRows<TotalRow>(
+    `SELECT COUNT(*) AS total FROM cake_admin${where}`,
+    params,
+  )
   return { list, total: totals[0]?.total ?? 0, page: pageNo, pageSize }
 }
 

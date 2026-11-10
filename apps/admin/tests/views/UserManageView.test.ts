@@ -62,9 +62,52 @@ describe('UserManageView', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(usersApi.listUsers).toHaveBeenCalledWith(1, 20)
+    expect(usersApi.listUsers).toHaveBeenCalledWith(1, 20, undefined)
     expect(wrapper.text()).toContain('用户管理')
     expect(wrapper.text()).toContain('tester')
+    wrapper.unmount()
+  })
+
+  it('输入关键词查询时请求带 name 并回到第 1 页', async () => {
+    vi.mocked(usersApi.listUsers).mockResolvedValue({
+      list: [userRow],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const input = wrapper.find('input[placeholder="按用户名查找"]')
+    await input.setValue('test')
+    const searchButton = wrapper.findAll('button').find((button) => button.text() === '查询')!
+    await searchButton.trigger('click')
+    await flushPromises()
+
+    expect(usersApi.listUsers).toHaveBeenLastCalledWith(1, 20, 'test')
+    wrapper.unmount()
+  })
+
+  it('清空关键词后恢复不带 name 查询', async () => {
+    vi.mocked(usersApi.listUsers).mockResolvedValue({
+      list: [userRow],
+      total: 1,
+      page: 1,
+      pageSize: 20,
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    const input = wrapper.find('input[placeholder="按用户名查找"]')
+    await input.setValue('test')
+    await input.trigger('keyup.enter')
+    await flushPromises()
+    expect(usersApi.listUsers).toHaveBeenLastCalledWith(1, 20, 'test')
+
+    await input.setValue('   ')
+    await input.trigger('keyup.enter')
+    await flushPromises()
+    expect(usersApi.listUsers).toHaveBeenLastCalledWith(1, 20, undefined)
     wrapper.unmount()
   })
 
