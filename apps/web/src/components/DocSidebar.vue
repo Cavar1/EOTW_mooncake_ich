@@ -1,10 +1,11 @@
-<!-- 文档侧栏：循环展示各分类及其文章标题导航 -->
+<!-- 文档侧栏：顶部搜索入口 + 循环展示各分类及其文章标题导航 -->
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDocNavStore } from '../stores/docs'
 import type { DocSummary } from '../api/docs'
 import { toast } from '../utils/toast'
+import DocSearchDialog from './DocSearchDialog.vue'
 
 const props = defineProps<{
   /** 当前文章所属分类 */
@@ -20,6 +21,7 @@ const docNavStore = useDocNavStore()
 
 const loadError = ref('')
 const loaded = ref(false)
+const searchVisible = ref(false)
 
 onMounted(async () => {
   await load()
@@ -56,6 +58,10 @@ function goDoc(id: number): void {
 
 <template>
   <aside class="doc-sidebar">
+    <button type="button" class="doc-sidebar__search" @click="searchVisible = true">
+      搜索文章
+    </button>
+    <DocSearchDialog v-model:visible="searchVisible" />
     <p v-if="loadError" class="doc-sidebar__error">{{ loadError }}</p>
     <ul class="doc-sidebar__categories">
       <li v-for="category in docNavStore.categories" :key="category.id" class="doc-sidebar__group">
@@ -102,6 +108,29 @@ function goDoc(id: number): void {
   margin: 0 8px 8px;
   font-size: 13px;
   color: #b4552d;
+}
+
+/* 搜索入口：与分类标题同款块级排版， hover 反馈一致 */
+.doc-sidebar__search {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 7px 12px;
+  font-size: 14px;
+  text-align: left;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition:
+    color var(--duration) var(--ease),
+    background var(--duration) var(--ease);
+}
+
+.doc-sidebar__search:hover {
+  color: var(--color-text);
+  background: rgb(61 54 41 / 8%);
 }
 
 .doc-sidebar__categories,

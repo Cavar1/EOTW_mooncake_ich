@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../src/store/doc.js', () => ({
   page: vi.fn(),
   findById: vi.fn(),
+  searchByKeyword: vi.fn(),
 }))
 vi.mock('../../src/store/docBody.js', () => ({
   findByDocId: vi.fn(),
@@ -24,7 +25,13 @@ import * as docStore from '../../src/store/doc.js'
 import * as docBodyStore from '../../src/store/docBody.js'
 import * as docCategoryStore from '../../src/store/docCategory.js'
 import * as cache from '../../src/store/redis.js'
-import { getDoc, getDocBody, listCategories, pageDocs } from '../../src/service/webDoc.js'
+import {
+  getDoc,
+  getDocBody,
+  listCategories,
+  pageDocs,
+  searchDocs,
+} from '../../src/service/webDoc.js'
 
 const createTime = new Date('2026-01-01T00:00:00Z')
 const doc = {
@@ -148,5 +155,69 @@ describe('service/webDoc', () => {
 
     expect(await getDocBody(1)).toEqual({ docId: 1, docBody: '正文' })
     expect(cache.cacheSet).toHaveBeenCalledWith('doc:web:body:1', { docId: 1, docBody: '正文' })
+  })
+
+  it('搜索关键词为空或超长返回 400 且不查库', async () => {
+    await expect(searchDocs('  ')).rejects.toMatchObject({ code: 400 })
+    await expect(searchDocs('a'.repeat(51))).rejects.toMatchObject({ code: 400 })
+    expect(docStore.searchByKeyword).not.toHaveBeenCalled()
+  })
+
+  it('搜索命中时截取关键词前后片段并补省略号，且不含完整正文', async () => {
+    const hit = {
+      id: 1,
+      docTitle: '广式莲蓉月饼',
+      docCategoryId: 2,
+      docReference: '非遗名录',
+      relevance: 1.25,
+      docBody: `${'前'.repeat(60)}莲蓉${'后'.repeat(80)}`,
+    }
+    vi.mocked(docStore.searchByKeyword).mockResolvedValue([hit])
+
+    const result = await searchDocs('莲蓉')
+
+    expect(docStore.searchByKeyword).toHaveBeenCalledWith('莲蓉', 20)
+    expect(result).toEqual([
+      {
+        id: 1,
+        docTitle: '广式莲蓉月饼',
+        docCategoryId: 2,
+        excerpt: `…${'前'.repeat(40)}莲蓉${'后'.repeat(60)}…`,
+      },
+    ])
+    expect(result[0]).not.toHaveProperty('docBody')
+  })
+
+  it('搜索剥离 Markdown 标记并支持不区分大小写定位', async () => {
+    const hit = {
+      id: 1,
+      docTitle: '饼皮工艺',
+      docCategoryId: 2,
+      docReference: '',
+      relevance: 0.8,
+      docBody: '## 工艺\n\n使用 **糖浆** 与 [花生油](https://example.com) 搅拌。',
+    }
+    vi.mocked(docStore.searchByKeyword).mockResolvedValue([hit])
+
+    const result = await searchDocs('糖浆')
+
+    expect(result[0]?.excerpt).toBe('工艺 使用 糖浆 与 花生油 搅拌。')
+  })
+
+  it('正文未命中关键词时取正文开头作为节选', async () => {
+    const hit = {
+      id: 1,
+      docTitle: '莲蓉标题命中',
+      docCategoryId: 2,
+      docReference: '',
+      relevance: 0,
+      docBody: '正文没有关键词。'.repeat(20),
+    }
+    vi.mocked(docStore.searchByKeyword).mockResolvedValue([hit])
+
+    const result = await searchDocs('莲蓉')
+
+    expect(result[0]?.excerpt.endsWith('…')).toBe(true)
+    expect(result[0]?.excerpt.length).toBe(101)
   })
 })

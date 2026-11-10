@@ -8,6 +8,7 @@ import { useDocNavStore } from '../../src/stores/docs'
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
+  useRoute: () => ({ params: {} }),
 }))
 
 let pinia: Pinia

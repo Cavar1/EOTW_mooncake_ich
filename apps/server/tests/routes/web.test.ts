@@ -14,6 +14,7 @@ vi.mock('../../src/service/webDoc.js', () => ({
   pageDocs: vi.fn(),
   getDoc: vi.fn(),
   getDocBody: vi.fn(),
+  searchDocs: vi.fn(),
 }))
 
 import { createApp } from '../../src/app.js'
@@ -205,6 +206,27 @@ describe('routes/web', () => {
     expect(res.status).toBe(200)
     expect(res.body.data).toEqual({ docId: 1, docBody: '正文' })
     expect(webDocService.getDocBody).toHaveBeenCalledWith(1)
+  })
+
+  it('文档搜索透传关键词与命中列表', async () => {
+    const hits = [{ id: 1, docTitle: '广式莲蓉月饼', docCategoryId: 2, excerpt: '…莲蓉…' }]
+    vi.mocked(webDocService.searchDocs).mockResolvedValue(hits)
+
+    const res = await request(createApp()).get('/api/docs/search?keyword=莲蓉')
+
+    expect(res.status).toBe(200)
+    expect(res.body).toEqual({ code: 0, message: 'ok', data: hits })
+    expect(webDocService.searchDocs).toHaveBeenCalledWith('莲蓉')
+  })
+
+  it('文档搜索缺少关键词时以空串交给 service 校验并映射 400', async () => {
+    vi.mocked(webDocService.searchDocs).mockRejectedValue(new BusinessError(400, '关键词不能为空'))
+
+    const res = await request(createApp()).get('/api/docs/search')
+
+    expect(res.status).toBe(400)
+    expect(res.body).toEqual({ code: 400, message: '关键词不能为空', data: null })
+    expect(webDocService.searchDocs).toHaveBeenCalledWith('')
   })
 
   it('路径 id 非法返回 400 且不调用 service', async () => {

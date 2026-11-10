@@ -254,6 +254,36 @@ paths:
                       data:
                         $ref: '#/components/schemas/DocPage'
 
+  /docs/search:
+    get:
+      tags: [文档]
+      summary: 关键词搜索文档
+      description: 标题 LIKE + 正文全文索引检索，标题命中优先、正文相关度其次，固定返回前 20 条；正文只给关键词附近的节选，分类名由前端按 docCategoryId 映射。
+      security: []
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          description: 搜索关键词（去首尾空白后 1~50 个字符）
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 搜索命中列表
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/DocSearchHit'
+        '400':
+          $ref: '#/components/responses/Error'
+
   /docs/{id}:
     get:
       tags: [文档]
@@ -1928,6 +1958,19 @@ components:
         docReferenceLink:
           type: string
           description: 参考来源链接
+    DocSearchHit:
+      type: object
+      description: 前台搜索命中（正文只给关键词附近的节选）
+      properties:
+        id:
+          type: integer
+        docTitle:
+          type: string
+        docCategoryId:
+          type: integer
+        excerpt:
+          type: string
+          description: 正文节选（已剥离 Markdown 标记，命中处前后截取并补省略号）
     DocAdmin:
       description: 文档更多属性（管理端）
       allOf:

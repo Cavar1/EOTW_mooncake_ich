@@ -1,4 +1,4 @@
-/** 前台文档浏览业务逻辑：分类列表、文档分页（可按分类筛选）、文档属性与正文（读走缓存） */
+/** 前台文档浏览业务逻辑：分类列表、文档分页（可按分类筛选）、文档属性与正文（读走缓存）、关键词搜索（正文只给节选） */
 import * as docCategoryStore from '../store/docCategory.js'
 import type { DocCategoryEntity } from '../store/docCategory.js'
 import * as docBodyStore from '../store/docBody.js'
@@ -109,4 +109,64 @@ export async function getDocBody(id: number): Promise<WebDocBody> {
   const result: WebDocBody = { docId: body.docId, docBody: body.docBody }
   await cacheSet(key, result)
   return result
+}
+
+/** 搜索结果数量上限 */
+const SEARCH_LIMIT = 20
+/** 搜索关键词长度上限（字符） */
+const SEARCH_KEYWORD_MAX = 50
+/** 节选：命中处前置 / 后置字符数，标题命中但正文未命中时的开头长度 */
+const EXCERPT_BEFORE = 40
+const EXCERPT_AFTER = 60
+const EXCERPT_HEAD = 100
+
+/** 前台搜索命中（正文只给节选） */
+export interface WebDocSearchHit {
+  id: number
+  docTitle: string
+  docCategoryId: number
+  excerpt: string
+}
+
+/** 剥离 Markdown 标记为纯文本（简单正则，不追求完整解析） */
+function stripMarkdown(body: string): string {
+  return body
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/gm, '')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/[*_~`#]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** 生成正文节选：不区分大小写定位关键词，截取命中处前后片段并按需补省略号 */
+function makeExcerpt(body: string, keyword: string): string {
+  const text = stripMarkdown(body)
+  const index = text.toLowerCase().indexOf(keyword.toLowerCase())
+  if (index < 0) {
+    return text.length > EXCERPT_HEAD ? `${text.slice(0, EXCERPT_HEAD)}…` : text
+  }
+  const start = Math.max(0, index - EXCERPT_BEFORE)
+  const end = Math.min(text.length, index + keyword.length + EXCERPT_AFTER)
+  return `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
+}
+
+/** 关键词搜索文档，标题命中优先、正文相关度其次；返回标题、分类与正文节选 */
+export async function searchDocs(keyword: string): Promise<WebDocSearchHit[]> {
+  const trimmed = keyword.trim()
+  if (!trimmed) {
+    throw new BusinessError(400, '关键词不能为空')
+  }
+  if (trimmed.length > SEARCH_KEYWORD_MAX) {
+    throw new BusinessError(400, '关键词最长 50 个字符')
+  }
+  const hits = await docStore.searchByKeyword(trimmed, SEARCH_LIMIT)
+  return hits.map((hit) => ({
+    id: hit.id,
+    docTitle: hit.docTitle,
+    docCategoryId: hit.docCategoryId,
+    excerpt: makeExcerpt(hit.docBody, trimmed),
+  }))
 }

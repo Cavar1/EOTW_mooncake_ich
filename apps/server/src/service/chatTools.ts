@@ -73,7 +73,12 @@ const searchDocsTool: ChatTool = {
       return toJson({ error: 'keyword 不能为空' })
     }
     const list = await docStore.searchByKeyword(keyword, env.chat.searchTopN)
-    return toJson({ keyword, total: list.length, list })
+    // 工具只回基础信息与相关度，不下发完整正文
+    return toJson({
+      keyword,
+      total: list.length,
+      list: list.map(({ docBody: _docBody, ...hit }) => hit),
+    })
   },
 }
 

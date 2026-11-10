@@ -126,7 +126,7 @@ export async function findDetailById(id: number, tx?: TxHelpers): Promise<DocDet
   return queryRow<DocDetailRow>(sql, [id])
 }
 
-/** 关键词搜索命中的文档（仅基础信息 + 正文相关度） */
+/** 关键词搜索命中的文档（基础信息 + 正文相关度 + 正文，正文供上层生成节选） */
 export interface DocSearchHit {
   id: number
   docTitle: string
@@ -134,6 +134,8 @@ export interface DocSearchHit {
   docReference: string
   /** 正文全文检索相关度 */
   relevance: number
+  /** 完整正文（仅后端内部使用，上层按需裁剪） */
+  docBody: string
 }
 
 /** 内部：关键词搜索行 */
@@ -144,6 +146,7 @@ interface DocSearchRow extends RowDataPacket {
   docReference: string
   relevance: number
   titleMatched: number
+  docBody: string
 }
 
 /** 按关键词检索未删除文档：标题命中优先，正文按全文相关度倒序取前 limit 条 */
@@ -153,7 +156,7 @@ export async function searchByKeyword(keyword: string, limit: number): Promise<D
   }
   const rows = await queryRows<DocSearchRow>(
     `SELECT d.id, d.doc_title AS docTitle, d.doc_category_id AS docCategoryId,
-      d.doc_reference AS docReference,
+      d.doc_reference AS docReference, b.doc_body AS docBody,
       MATCH (b.doc_body) AGAINST (? IN NATURAL LANGUAGE MODE) AS relevance,
       d.doc_title LIKE CONCAT('%', ?, '%') AS titleMatched
       FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id
@@ -170,6 +173,7 @@ export async function searchByKeyword(keyword: string, limit: number): Promise<D
     docCategoryId: row.docCategoryId,
     docReference: row.docReference,
     relevance: Number(row.relevance.toFixed(4)),
+    docBody: row.docBody,
   }))
 }
 

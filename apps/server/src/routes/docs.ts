@@ -1,4 +1,4 @@
-/** 前台文档路由：分页列表（可按分类筛选）、文档属性、文档正文 */
+/** 前台文档路由：分页列表（可按分类筛选）、关键词搜索、文档属性、文档正文 */
 import { Router } from 'express'
 import type { ApiResponse } from '@mooncake/shared'
 import type { WebDocPage } from '../service/webDoc.js'
@@ -14,6 +14,18 @@ docsRouter.get('/', async (req, res, next) => {
     const categoryId = optionalPositiveIntQuery(req, 'categoryId', '分类ID')
     const data: WebDocPage = await webDocService.pageDocs(page, pageSize, categoryId)
     const body: ApiResponse<WebDocPage> = { code: 0, message: 'ok', data }
+    res.json(body)
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** 关键词搜索文档（挂在 /:id 之前，避免 search 被当成 id 解析） */
+docsRouter.get('/search', async (req, res, next) => {
+  try {
+    const keyword = typeof req.query.keyword === 'string' ? req.query.keyword : ''
+    const data = await webDocService.searchDocs(keyword)
+    const body: ApiResponse<typeof data> = { code: 0, message: 'ok', data }
     res.json(body)
   } catch (err) {
     next(err)

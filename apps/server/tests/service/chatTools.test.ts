@@ -73,6 +73,7 @@ describe('service/chatTools', () => {
         docCategoryId: 2,
         docReference: '非遗名录',
         relevance: 1.25,
+        docBody: '正文内容',
       },
     ])
 
