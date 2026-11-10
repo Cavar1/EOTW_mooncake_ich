@@ -21,6 +21,7 @@ import * as chatApi from '../api/chat'
 import type { AdminChatMessage, ChatMessageRole, ChatMessageStatus, ChatSession } from '../api/chat'
 import { getErrorMessage } from '../utils/error'
 import { formatDateTime } from '../utils/format'
+import { tableEllipsis } from '../utils/table'
 
 /** 消息角色对应的中文名 */
 const ROLE_LABELS: Record<ChatMessageRole, string> = {
@@ -58,7 +59,7 @@ const columns = computed<DataTableColumns<ChatSession>>(() => [
   {
     title: '标题',
     key: 'title',
-    ellipsis: { tooltip: true },
+    ellipsis: tableEllipsis,
     render: (row) => row.title || '-',
   },
   {

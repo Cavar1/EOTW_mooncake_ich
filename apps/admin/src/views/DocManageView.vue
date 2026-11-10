@@ -18,6 +18,7 @@ import * as docsApi from '../api/docs'
 import type { AdminDoc, DocCategory } from '../api/docs'
 import { getErrorMessage } from '../utils/error'
 import { formatDateTime } from '../utils/format'
+import { tableEllipsis } from '../utils/table'
 
 const message = useMessage()
 const dialog = useDialog()
@@ -51,7 +52,7 @@ const modalTitle = computed(() => (editingId.value === null ? '新增文档' : '
 
 const columns = computed<DataTableColumns<AdminDoc>>(() => [
   { title: 'ID', key: 'id', width: 70 },
-  { title: '标题', key: 'docTitle', ellipsis: { tooltip: true } },
+  { title: '标题', key: 'docTitle', ellipsis: tableEllipsis },
   {
     title: '分类',
     key: 'docCategoryId',

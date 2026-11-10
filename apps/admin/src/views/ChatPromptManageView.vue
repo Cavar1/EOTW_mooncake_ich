@@ -18,6 +18,7 @@ import * as chatApi from '../api/chat'
 import type { ChatPrompt } from '../api/chat'
 import { getErrorMessage } from '../utils/error'
 import { formatDateTime } from '../utils/format'
+import { tableEllipsis } from '../utils/table'
 
 /** 提示词内容最大字符数（与后端 MAX_PROMPT_CHARS 一致） */
 const MAX_PROMPT_CHARS = 4000
@@ -40,7 +41,7 @@ const modalTitle = computed(() => (editingId.value === null ? '新增提示词' 
 
 const columns = computed<DataTableColumns<ChatPrompt>>(() => [
   { title: 'ID', key: 'id', width: 70 },
-  { title: '提示词内容', key: 'promptContent', ellipsis: { tooltip: true } },
+  { title: '提示词内容', key: 'promptContent', ellipsis: tableEllipsis },
   { title: '状态', key: 'enabled', width: 100, render: renderStatus },
   {
     title: '创建时间',

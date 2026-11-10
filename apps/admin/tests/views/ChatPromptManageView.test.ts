@@ -1,6 +1,7 @@
 /** 提示词管理页测试：列表渲染、启用接口调用、删除被后端拒绝时的错误提示 */
 import { flushPromises, mount } from '@vue/test-utils'
-import { NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NDataTable, NDialogProvider, NMessageProvider } from 'naive-ui'
+import type { DataTableColumns } from 'naive-ui'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
@@ -89,6 +90,21 @@ describe('ChatPromptManageView', () => {
     expect(wrapper.text()).toContain('回答时优先引用广式月饼的历史与技艺')
     expect(wrapper.text()).toContain('启用中')
     expect(wrapper.text()).toContain('未启用')
+
+    // 提示词内容列使用受限尺寸、可换行与滚动的详情气泡
+    const columns = wrapper.findComponent(NDataTable).props('columns') as DataTableColumns
+    const promptColumn = columns.find((column) => 'key' in column && column.key === 'promptContent')
+    expect(promptColumn?.ellipsis).toEqual({
+      tooltip: {
+        scrollable: true,
+        contentStyle: {
+          maxWidth: 'min(480px, calc(100vw - 32px))',
+          maxHeight: '50vh',
+          whiteSpace: 'pre-wrap',
+          overflowWrap: 'anywhere',
+        },
+      },
+    })
 
     // 启用中的行禁用删除按钮，未启用的行可删除
     const deleteButtons = wrapper.findAll('button').filter((button) => button.text() === '删除')

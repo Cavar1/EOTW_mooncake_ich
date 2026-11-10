@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import * as interactionsApi from '../api/interactions'
 import { getErrorMessage } from '../utils/error'
 import { formatDateTime } from '../utils/format'
+import { tableEllipsis } from '../utils/table'
 
 const message = useMessage()
 
@@ -52,7 +53,7 @@ const columns = computed<DataTableColumns<ChatRow>>(() => {
       title: '用户名',
       key: 'userName',
       width: 160,
-      ellipsis: { tooltip: true },
+      ellipsis: tableEllipsis,
       render: (row) => row.userName ?? '-',
     },
     { title: '有效对话次数', key: 'chatCount', width: 120 },

@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import * as interactionsApi from '../api/interactions'
 import { getErrorMessage } from '../utils/error'
 import { formatDateTime } from '../utils/format'
+import { tableEllipsis } from '../utils/table'
 
 const message = useMessage()
 
@@ -24,7 +25,7 @@ const columns = computed<DataTableColumns<interactionsApi.CheckinStatsPage['list
     title: '用户名',
     key: 'userName',
     width: 200,
-    ellipsis: { tooltip: true },
+    ellipsis: tableEllipsis,
     render: (row) => row.userName ?? '-',
   },
   {

@@ -16,6 +16,7 @@ import { computed, h, onMounted, ref } from 'vue'
 import * as docCategoriesApi from '../api/docCategories'
 import type { AdminDocCategory } from '../api/docCategories'
 import { getErrorMessage } from '../utils/error'
+import { tableEllipsis } from '../utils/table'
 
 /** 分类名最大字符数（与后端 MAX_CATEGORY_NAME_CHARS 一致） */
 const MAX_CATEGORY_NAME_CHARS = 50
@@ -35,7 +36,7 @@ const modalTitle = computed(() => (editingId.value === null ? '新增分类' : '
 
 const columns = computed<DataTableColumns<AdminDocCategory>>(() => [
   { title: 'ID', key: 'id', width: 70 },
-  { title: '分类名', key: 'categoryName', ellipsis: { tooltip: true } },
+  { title: '分类名', key: 'categoryName', ellipsis: tableEllipsis },
   { title: '文档数', key: 'docCount', width: 100 },
   { title: '操作', key: 'actions', width: 140, render: renderActions },
 ])

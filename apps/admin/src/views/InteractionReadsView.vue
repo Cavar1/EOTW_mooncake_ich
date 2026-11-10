@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue'
 import * as interactionsApi from '../api/interactions'
 import { getErrorMessage } from '../utils/error'
 import { formatDateTime } from '../utils/format'
+import { tableEllipsis } from '../utils/table'
 
 const message = useMessage()
 
@@ -36,7 +37,7 @@ const desc = computed(() =>
 const columns = computed<DataTableColumns<ReadRow>>(() => {
   const base: DataTableColumns<ReadRow> = [
     { title: '文档 ID', key: 'docId', width: 90 },
-    { title: '标题', key: 'title', ellipsis: { tooltip: true } },
+    { title: '标题', key: 'title', ellipsis: tableEllipsis },
   ]
   if (isRecords.value) {
     return [
