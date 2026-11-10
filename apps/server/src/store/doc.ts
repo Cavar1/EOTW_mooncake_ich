@@ -149,7 +149,7 @@ interface DocSearchRow extends RowDataPacket {
   textLength: number
 }
 
-/** 按关键词模糊搜索未删除文档：统计标题与正文出现次数并倒序取前 limit 条 */
+/** 按关键词检索未删除文档：标题用 LIKE、正文用全文索引，统计出现次数并倒序取前 limit 条 */
 export async function searchByKeyword(keyword: string, limit: number): Promise<DocSearchHit[]> {
   const needleLength = [...keyword].length
   if (needleLength === 0) {
@@ -163,7 +163,8 @@ export async function searchByKeyword(keyword: string, limit: number): Promise<D
       CHAR_LENGTH(d.doc_title) + CHAR_LENGTH(b.doc_body) AS textLength
       FROM cake_doc d JOIN cake_doc_body b ON b.doc_id = d.id
       WHERE d.delete_time IS NULL
-        AND (d.doc_title LIKE CONCAT('%', ?, '%') OR b.doc_body LIKE CONCAT('%', ?, '%'))
+        AND (d.doc_title LIKE CONCAT('%', ?, '%')
+          OR MATCH (b.doc_body) AGAINST (? IN NATURAL LANGUAGE MODE))
       ORDER BY (titleRemoved + bodyRemoved) DESC, d.id ASC
       LIMIT ?`,
     [keyword, keyword, keyword, keyword, limit],
