@@ -70,11 +70,15 @@ async function loadArticles() {
   return prepared
 }
 
-/** 写入数据库：分类缺省则创建，标题已存在的文档跳过 */
+/** 写入数据库：有效分类缺省则创建，有效标题已存在的文档跳过 */
 async function importArticles(connection, articles) {
-  const [categoryRows] = await connection.execute('SELECT id, category_name FROM cake_doc_category')
+  const [categoryRows] = await connection.execute(
+    'SELECT id, category_name FROM cake_doc_category WHERE delete_time IS NULL',
+  )
   const categoryIdByName = new Map(categoryRows.map((row) => [row.category_name, row.id]))
-  const [docRows] = await connection.execute('SELECT doc_title FROM cake_doc')
+  const [docRows] = await connection.execute(
+    'SELECT doc_title FROM cake_doc WHERE delete_time IS NULL',
+  )
   const existingTitles = new Set(docRows.map((row) => row.doc_title))
 
   let imported = 0

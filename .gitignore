@@ -23,4 +23,4 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
-.agent/plan
+.agent/
