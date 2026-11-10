@@ -23,10 +23,14 @@ vi.mock('../../src/store/redis.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/store/redis.js')>()),
   rawGet: vi.fn(),
 }))
+vi.mock('../../src/service/chat.js', () => ({
+  getSessionDetail: vi.fn(),
+}))
 
 import * as chatMessageStore from '../../src/store/chatMessage.js'
 import * as chatSessionStore from '../../src/store/chatSession.js'
 import * as redis from '../../src/store/redis.js'
+import * as chatService from '../../src/service/chat.js'
 import { subscribeMessage } from '../../src/service/chatStream.js'
 import { BusinessError } from '../../src/service/errors.js'
 
@@ -58,6 +62,32 @@ function message(overrides: Record<string, unknown> = {}) {
   }
 }
 
+const sessionView = {
+  id: 1,
+  title: '对话',
+  banned: false,
+  createTime,
+  updateTime: createTime,
+}
+
+/** 模拟用户视角合并后的消息正文 */
+function mockVisibleContent(content: string, status: 'done' | 'aborted' = 'done'): void {
+  vi.mocked(chatService.getSessionDetail).mockResolvedValue({
+    session: sessionView,
+    messages: [
+      {
+        id: 20,
+        sessionId: 1,
+        seq: 2,
+        role: 'assistant',
+        content,
+        status,
+        createTime,
+      },
+    ],
+  })
+}
+
 /** 收集生成器产出的全部事件（带最大次数保护） */
 async function collect(
   gen: AsyncGenerator<{ event: string; data: Record<string, unknown> }>,
@@ -77,6 +107,10 @@ describe('service/chatStream 订阅消息', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(chatSessionStore.findById).mockResolvedValue(session)
+    vi.mocked(chatService.getSessionDetail).mockResolvedValue({
+      session: sessionView,
+      messages: [],
+    })
   })
 
   it('消息不属于当前用户时返回 404', async () => {
@@ -86,15 +120,17 @@ describe('service/chatStream 订阅消息', () => {
     await expect(collect(subscribeMessage(7, 20))).rejects.toBeInstanceOf(BusinessError)
   })
 
-  it('已完成消息直接回放库内容并结束', async () => {
+  it('已完成消息回放用户视角的合并正文并结束', async () => {
     vi.mocked(chatMessageStore.findById).mockResolvedValue(
-      message({ status: 'done', content: '完整回答' }),
+      message({ status: 'done', content: '最终回答' }),
     )
+    mockVisibleContent('工具前正文\n\n最终回答')
 
     const events = await collect(subscribeMessage(7, 20))
 
     expect(events.map((item) => item.event)).toEqual(['snapshot', 'done'])
-    expect(events[0]?.data).toMatchObject({ content: '完整回答', status: 'done' })
+    expect(events[0]?.data).toMatchObject({ content: '工具前正文\n\n最终回答', status: 'done' })
+    expect(chatService.getSessionDetail).toHaveBeenCalledWith(7, 1)
     expect(redis.rawGet).not.toHaveBeenCalled()
   })
 
@@ -136,16 +172,20 @@ describe('service/chatStream 订阅消息', () => {
     expect(names.at(-1)).toBe('done')
   })
 
-  it('Redis 无快照时仍依靠数据库状态收尾', async () => {
+  it('Redis 无快照时仍按用户视角合并正文收尾', async () => {
     vi.mocked(chatMessageStore.findById)
       .mockResolvedValueOnce(message())
       .mockResolvedValue(message({ status: 'aborted', content: '半句话' }))
+    mockVisibleContent('工具前正文\n\n半句话', 'aborted')
     vi.mocked(redis.rawGet).mockResolvedValue(null)
 
     const events = await collect(subscribeMessage(7, 20, { pollMs: 5 }))
 
     expect(events.map((item) => item.event)).toEqual(['snapshot', 'snapshot', 'done'])
-    expect(events[1]?.data).toMatchObject({ content: '半句话', status: 'aborted' })
+    expect(events[1]?.data).toMatchObject({
+      content: '工具前正文\n\n半句话',
+      status: 'aborted',
+    })
   })
 
   it('长时间无增量时下发 ping 心跳', async () => {
@@ -163,10 +203,11 @@ describe('service/chatStream 订阅消息', () => {
     expect(events.at(-1)?.event).toBe('done')
   })
 
-  it('新一轮重置累积内容时整体替换快照', async () => {
+  it('跨轮次结束快照使用合并正文而非最终行的当轮正文', async () => {
     vi.mocked(chatMessageStore.findById)
       .mockResolvedValueOnce(message())
       .mockResolvedValue(message({ status: 'done', content: '最终' }))
+    mockVisibleContent('我查一下资料\n\n最终')
     vi.mocked(redis.rawGet)
       .mockResolvedValueOnce(
         JSON.stringify({
@@ -179,7 +220,7 @@ describe('service/chatStream 订阅消息', () => {
       )
       .mockResolvedValue(
         JSON.stringify({
-          content: '最终',
+          content: '我查一下资料\n\n最终',
           reasoning: '',
           phase: 'writing',
           status: 'streaming',
@@ -191,7 +232,14 @@ describe('service/chatStream 订阅消息', () => {
     const snapshots = events.filter((item) => item.event === 'snapshot')
 
     expect(snapshots.length).toBeGreaterThanOrEqual(2)
-    expect(snapshots[1]?.data).toMatchObject({ content: '最终', status: 'streaming' })
+    expect(snapshots[1]?.data).toMatchObject({
+      content: '我查一下资料\n\n最终',
+      status: 'streaming',
+    })
+    expect(snapshots.at(-1)?.data).toMatchObject({
+      content: '我查一下资料\n\n最终',
+      status: 'done',
+    })
   })
 
   it('新轮次内容长度恰好相等时也按轮次整体替换', async () => {

@@ -7,7 +7,14 @@ import * as chatSessionStore from '../store/chatSession.js'
 import type { ChatSessionEntity } from '../store/chatSession.js'
 import { cacheKeys, rawGet } from '../store/redis.js'
 import { BusinessError } from './errors.js'
+import { getSessionDetail } from './chat.js'
 import type { ChatSnapshot } from './chat.js'
+
+/** 读取用户视角的可见正文，合并同次回答的连续 assistant 行并兼容旧累计数据 */
+async function getVisibleContent(userId: number, message: ChatMessageEntity): Promise<string> {
+  const detail = await getSessionDetail(userId, message.sessionId)
+  return detail.messages.find((item) => item.id === message.id)?.content ?? message.content
+}
 
 /** SSE 事件名 */
 export type ChatSseEventName = 'snapshot' | 'phase' | 'delta' | 'ping' | 'done'
@@ -107,9 +114,10 @@ export async function* subscribeMessage(
   const heartbeatMs = options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS
 
   if (message.status !== 'streaming') {
+    const content = await getVisibleContent(userId, message)
     yield {
       event: 'snapshot',
-      data: { messageId, content: message.content, phase: 'writing', status: message.status },
+      data: { messageId, content, phase: 'writing', status: message.status },
     }
     yield { event: 'done', data: { messageId, status: message.status } }
     return
@@ -141,7 +149,7 @@ export async function* subscribeMessage(
 
     if (snapshot) {
       if (snapshot.round !== lastRound || snapshot.content.length < emittedLength) {
-        // 新一轮开始（工具往返），累积内容被重置，整体替换；按轮次识别，不依赖长度比较
+        // 新一轮开始（工具往返）时整体替换累计正文；按轮次识别，不依赖长度比较
         lastRound = snapshot.round
         emittedLength = snapshot.content.length
         emitted = true
@@ -177,7 +185,7 @@ export async function* subscribeMessage(
 
     if (!current || current.status !== 'streaming') {
       const status = current?.status ?? 'done'
-      const content = current?.content ?? ''
+      const content = current ? await getVisibleContent(userId, current) : ''
       yield {
         event: 'snapshot',
         data: { messageId, content, phase: 'writing', status },

@@ -138,7 +138,7 @@ describe('ChatView', () => {
     expect(wrapper.text()).toContain('请先登录后再提问')
   })
 
-  it('发送后按 SSE 的 snapshot + delta + done 更新正文', async () => {
+  it('跨轮次 snapshot 保留完整正文且结束刷新后不重复', async () => {
     login()
     getSessionDetail.mockResolvedValueOnce({ session: SESSION, messages: [] }).mockResolvedValue({
       session: SESSION,
@@ -157,7 +157,7 @@ describe('ChatView', () => {
           sessionId: 1,
           seq: 2,
           role: 'assistant',
-          content: '月饼的由来可以追溯到古代祭月。',
+          content: '我查一下站内资料。\n\n月饼的由来可以追溯到古代祭月。',
           status: 'done',
           createTime: '2026-11-08T02:10:01.000Z',
         },
@@ -175,7 +175,13 @@ describe('ChatView', () => {
       ) => {
         handlers.onSnapshot({
           messageId,
-          content: '月饼的由来',
+          content: '我查一下站内资料。',
+          phase: 'tool',
+          status: 'streaming',
+        })
+        handlers.onSnapshot({
+          messageId,
+          content: '我查一下站内资料。\n\n月饼的由来',
           phase: 'writing',
           status: 'streaming',
         })
@@ -194,7 +200,10 @@ describe('ChatView', () => {
 
     expect(ask).toHaveBeenCalledWith(1, '月饼的由来是什么？')
     expect(streamMessage).toHaveBeenCalledWith(7, expect.any(Object), expect.any(AbortSignal))
-    expect(wrapper.text()).toContain('月饼的由来可以追溯到古代祭月。')
+    expect(wrapper.findAll('.chat__message--assistant')).toHaveLength(1)
+    expect(wrapper.find('.markdown-render').text()).toBe(
+      '我查一下站内资料。\n\n月饼的由来可以追溯到古代祭月。',
+    )
     expect(useChatStore().streaming).toBe(false)
   })
 

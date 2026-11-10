@@ -234,6 +234,45 @@ describe('service/chat 会话查询', () => {
     expect(detail.messages[1]).toMatchObject({ role: 'assistant', content: '回答' })
     expect(detail.messages[1]).not.toHaveProperty('reasoning')
   })
+
+  it('读会话详情时合并旧数据的中间轮与最终回答', async () => {
+    vi.mocked(chatSessionStore.findById).mockResolvedValue(session)
+    vi.mocked(chatMessageStore.listBySession).mockResolvedValue([
+      message({ id: 1, role: 'user', content: '莲蓉月饼怎么做' }),
+      message({ id: 2, seq: 2, role: 'assistant', content: '我查一下站内资料' }),
+      message({ id: 3, seq: 3, role: 'tool', content: '{"list":[]}' }),
+      message({ id: 4, seq: 4, role: 'assistant', content: '先准备莲蓉与饼皮。' }),
+    ])
+
+    const detail = await getSessionDetail(7, 1)
+
+    expect(detail.messages).toHaveLength(2)
+    expect(detail.messages[1]).toMatchObject({
+      id: 4,
+      role: 'assistant',
+      content: '我查一下站内资料\n\n先准备莲蓉与饼皮。',
+    })
+  })
+
+  it('读会话详情时不重复拼接已经累计的最终回答', async () => {
+    vi.mocked(chatSessionStore.findById).mockResolvedValue(session)
+    vi.mocked(chatMessageStore.listBySession).mockResolvedValue([
+      message({ id: 1, role: 'user', content: '莲蓉月饼怎么做' }),
+      message({ id: 2, seq: 2, role: 'assistant', content: '我查一下站内资料' }),
+      message({ id: 3, seq: 3, role: 'tool', content: '{"list":[]}' }),
+      message({
+        id: 4,
+        seq: 4,
+        role: 'assistant',
+        content: '我查一下站内资料\n\n先准备莲蓉与饼皮。',
+      }),
+    ])
+
+    const detail = await getSessionDetail(7, 1)
+
+    expect(detail.messages).toHaveLength(2)
+    expect(detail.messages[1]?.content).toBe('我查一下站内资料\n\n先准备莲蓉与饼皮。')
+  })
 })
 
 describe('service/chat 后台事务', () => {
@@ -294,16 +333,68 @@ describe('service/chat 后台事务', () => {
     expect(messages[2]).toEqual({ role: 'tool', content: '{"list":[]}', tool_call_id: 'call_1' })
   })
 
-  it('工具调用时落库中间轮与工具结果后继续下一轮', async () => {
+  it('工具调用时累计快照且各 assistant 行只保存当轮正文', async () => {
     vi.mocked(chatMessageStore.listBySession).mockResolvedValue([
       message({ id: 1, role: 'user', content: '莲蓉月饼' }),
     ])
     vi.mocked(chatToolsService.executeTool).mockResolvedValue('{"list":[{"id":2}]}')
     vi.mocked(chatMessageStore.nextSeq).mockResolvedValue(3)
     vi.mocked(llm.streamRound)
+      .mockImplementationOnce((async (params: Parameters<typeof llm.streamRound>[0]) => {
+        await params.onDelta?.({ content: '我查一下', reasoning: '需要资料', hasToolCall: false })
+        return {
+          content: '我查一下',
+          reasoning: '需要资料',
+          toolCalls: [
+            {
+              id: 'call_1',
+              type: 'function',
+              function: { name: 'search_docs', arguments: '{"keyword":"莲蓉"}' },
+            },
+          ],
+        }
+      }) as never)
+      .mockImplementationOnce((async (params: Parameters<typeof llm.streamRound>[0]) => {
+        await params.onDelta?.({ content: '最终答案', reasoning: '', hasToolCall: false })
+        return { content: '最终答案', reasoning: '', toolCalls: [] }
+      }) as never)
+    const nowSpy = vi.spyOn(Date, 'now')
+    nowSpy.mockReturnValueOnce(1000).mockReturnValueOnce(2000).mockReturnValue(3000)
+
+    try {
+      await runConversation(7, 1, 20)
+    } finally {
+      nowSpy.mockRestore()
+    }
+
+    expect(chatToolsService.executeTool).toHaveBeenCalledWith('search_docs', '{"keyword":"莲蓉"}')
+    const createdRoles = vi.mocked(chatMessageStore.create).mock.calls.map((call) => call[0].role)
+    expect(createdRoles).toEqual(['assistant', 'tool'])
+    expect(chatMessageStore.create).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'assistant', content: '我查一下' }),
+    )
+    expect(llm.streamRound).toHaveBeenCalledTimes(2)
+    expect(chatMessageStore.finish).toHaveBeenCalledWith(
+      20,
+      expect.objectContaining({ content: '最终答案', status: 'done' }),
+    )
+    const snapshots = vi.mocked(redis.rawSet).mock.calls.map((call) => JSON.parse(call[1]))
+    expect(snapshots.at(-1)).toMatchObject({
+      content: '我查一下\n\n最终答案',
+      round: 1,
+      status: 'streaming',
+    })
+  })
+
+  it('工具后轮次异常时最终行只保存当前轮残段', async () => {
+    vi.mocked(chatMessageStore.listBySession).mockResolvedValue([
+      message({ id: 1, role: 'user', content: '莲蓉月饼' }),
+    ])
+    vi.mocked(chatToolsService.executeTool).mockResolvedValue('{"list":[]}')
+    vi.mocked(llm.streamRound)
       .mockResolvedValueOnce({
-        content: '我查一下',
-        reasoning: '需要资料',
+        content: '工具前正文',
+        reasoning: '',
         toolCalls: [
           {
             id: 'call_1',
@@ -312,17 +403,19 @@ describe('service/chat 后台事务', () => {
           },
         ],
       })
-      .mockResolvedValueOnce({ content: '最终答案', reasoning: '', toolCalls: [] })
+      .mockImplementationOnce((async (params: Parameters<typeof llm.streamRound>[0]) => {
+        await params.onDelta?.({ content: '当前轮残段', reasoning: '', hasToolCall: false })
+        throw new Error('模型中断')
+      }) as never)
 
     await runConversation(7, 1, 20)
 
-    expect(chatToolsService.executeTool).toHaveBeenCalledWith('search_docs', '{"keyword":"莲蓉"}')
-    const createdRoles = vi.mocked(chatMessageStore.create).mock.calls.map((call) => call[0].role)
-    expect(createdRoles).toEqual(['assistant', 'tool'])
-    expect(llm.streamRound).toHaveBeenCalledTimes(2)
+    expect(chatMessageStore.create).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'assistant', content: '工具前正文' }),
+    )
     expect(chatMessageStore.finish).toHaveBeenCalledWith(
       20,
-      expect.objectContaining({ content: '最终答案', status: 'done' }),
+      expect.objectContaining({ content: '当前轮残段', status: 'aborted' }),
     )
   })
 

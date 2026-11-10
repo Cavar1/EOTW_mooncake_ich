@@ -123,17 +123,43 @@ export async function createSession(userId: number, title?: string): Promise<Cha
   return toSessionView(session)
 }
 
-/** 读会话详情（含消息历史，过滤工具行） */
+/** 拼接不同模型轮次的可见正文，空段落不产生分隔符 */
+function joinVisibleContent(completed: string, current: string): string {
+  if (!completed) return current
+  if (!current) return completed
+  return `${completed}\n\n${current}`
+}
+
+/** 合并历史 assistant 行；新数据已累计时采用更完整的最终正文 */
+function mergeVisibleContent(accumulated: string, next: string): string {
+  if (!accumulated) return next
+  if (!next) return accumulated
+  if (next === accumulated || next.startsWith(`${accumulated}\n\n`)) return next
+  return joinVisibleContent(accumulated, next)
+}
+
+/** 读会话详情（含消息历史，过滤工具行并合并同次回答的连续 assistant 行） */
 export async function getSessionDetail(
   userId: number,
   sessionId: number,
 ): Promise<ChatSessionDetailView> {
   const session = await assertOwnedSession(userId, sessionId)
-  const messages = await chatMessageStore.listBySession(sessionId)
-  return {
-    session: toSessionView(session),
-    messages: messages.filter((item) => item.role !== 'tool').map(toMessageView),
+  const rows = await chatMessageStore.listBySession(sessionId)
+  const messages: ChatMessageView[] = []
+  for (const row of rows) {
+    if (row.role === 'tool') continue
+    const message = toMessageView(row)
+    const previous = messages[messages.length - 1]
+    if (message.role === 'assistant' && previous?.role === 'assistant') {
+      messages[messages.length - 1] = {
+        ...message,
+        content: mergeVisibleContent(previous.content, message.content),
+      }
+    } else {
+      messages.push(message)
+    }
   }
+  return { session: toSessionView(session), messages }
 }
 
 /** 生成标题：取提问首行的前 TITLE_MAX_CHARS 个字符 */
@@ -195,6 +221,9 @@ export async function runConversation(
     status: 'streaming',
     round: 0,
   }
+  /** 已完成轮次与当前轮分开累积，跨轮次展示时不覆盖已有正文 */
+  let completedContent = ''
+  let roundContent = ''
   // 看门狗：单条回答最长活跃 env.chat.maxStreamingMs，超时中断流并封禁会话
   const controller = new AbortController()
   let timedOut = false
@@ -219,7 +248,8 @@ export async function runConversation(
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       roundHasToolCall = false
-      snapshot.content = ''
+      roundContent = ''
+      snapshot.content = completedContent
       snapshot.reasoning = ''
       snapshot.phase = 'thinking'
       snapshot.round = round
@@ -239,7 +269,8 @@ export async function runConversation(
         signal: controller.signal,
         onDelta: async (delta) => {
           if (delta.content) {
-            snapshot.content += delta.content
+            roundContent += delta.content
+            snapshot.content = joinVisibleContent(completedContent, roundContent)
             if (!roundHasToolCall) {
               snapshot.phase = 'writing'
             }
@@ -254,6 +285,11 @@ export async function runConversation(
           await flushIfNeeded(false)
         },
       })
+
+      // 以模型单轮结果校准正文，避免只收到部分增量时最终落库缺字
+      completedContent = joinVisibleContent(completedContent, result.content)
+      roundContent = result.content
+      snapshot.content = completedContent
 
       if (result.toolCalls.length === 0) {
         finalResult = result
@@ -271,6 +307,8 @@ export async function runConversation(
         toolCalls: result.toolCalls,
         status: 'done',
       })
+      // 当前轮已有独立 assistant 行，后续异常落库不再重复携带该段
+      roundContent = ''
       for (const call of result.toolCalls) {
         const output = await executeTool(call.function.name, call.function.arguments)
         const toolSeq = await chatMessageStore.nextSeq(sessionId)
@@ -283,7 +321,6 @@ export async function runConversation(
           status: 'done',
         })
       }
-      snapshot.content = ''
       snapshot.reasoning = ''
       snapshot.phase = 'thinking'
       await flushIfNeeded(true)
@@ -313,7 +350,7 @@ export async function runConversation(
     try {
       const abortedSeq = await chatMessageStore.nextSeq(sessionId)
       await chatMessageStore.finish(messageId, {
-        content: snapshot.content,
+        content: roundContent,
         reasoning: snapshot.reasoning || null,
         toolCalls: null,
         status: 'aborted',
