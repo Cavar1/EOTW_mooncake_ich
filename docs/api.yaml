@@ -2235,8 +2235,7 @@ components:
               userId:
                 type: integer
               userName:
-                type: string
-                nullable: true
+                type: [string, 'null']
                 description: 用户名，用户已删除时为 null
               chatCount:
                 type: integer
@@ -2276,8 +2275,7 @@ components:
               userId:
                 type: integer
               userName:
-                type: string
-                nullable: true
+                type: [string, 'null']
                 description: 用户名，用户已删除时为 null
               checkinTime:
                 type: string
@@ -2349,9 +2347,8 @@ components:
           type: boolean
           description: 是否已完成打卡（每人永久一次）
         completedTime:
-          type: string
+          type: [string, 'null']
           format: date-time
-          nullable: true
           description: 完成打卡时间，未完成为 null
     CheckinReadResult:
       type: object
