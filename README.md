@@ -24,30 +24,31 @@
 
 - 用户与管理员两套独立账号、令牌体系
 - MySQL 数据持久化，关键业务数据采用软删除
-- Redis 查询缓存与对话消息快照，缓存异常时可降级直查 MySQL
+- Redis 查询缓存、对话消息快照与生成任务队列；缓存与快照异常可降级，队列不可用时提问直接失败
+- 对话生成由独立 worker 进程消费 Redis Stream，API 重启、崩溃或扩容都不影响已受理的回答
 - 基于 OpenAI 兼容协议接入大语言模型，默认适配 DeepSeek
 - 统一的 `{ code, message, data }` API 响应结构
 
 ## 技术栈
 
-| 层级          | 技术                                       |
-| ------------- | ------------------------------------------ |
-| 前台 / 管理端 | Vue 3、Vite、TypeScript、Pinia、Vue Router |
-| 前台文章渲染  | markstream-vue                             |
-| 管理端 UI     | Naive UI                                   |
-| 服务端        | Node.js、Express 5、TypeScript、tsx        |
-| 数据库        | MySQL 8                                    |
-| 缓存          | Redis、node-redis                          |
-| 模型接入      | OpenAI SDK（OpenAI 兼容协议）              |
-| 工程化        | pnpm workspace、Prettier                   |
-| 测试          | Vitest、Vue Test Utils、Supertest、jsdom   |
+| 层级          | 技术                                         |
+| ------------- | -------------------------------------------- |
+| 前台 / 管理端 | Vue 3、Vite、TypeScript、Pinia、Vue Router   |
+| 前台文章渲染  | markstream-vue                               |
+| 管理端 UI     | Naive UI                                     |
+| 服务端        | Node.js、Express 5、TypeScript、tsx          |
+| 数据库        | MySQL 8                                      |
+| 缓存 / 队列   | Redis、node-redis（Stream 作为对话任务队列） |
+| 模型接入      | OpenAI SDK（OpenAI 兼容协议）                |
+| 工程化        | pnpm workspace、Prettier                     |
+| 测试          | Vitest、Vue Test Utils、Supertest、jsdom     |
 
 ## 项目结构
 
 ```text
 mooncake-ich/
 ├── apps/
-│   ├── server/             # Express API 服务，默认端口 3000
+│   ├── server/             # Express API 服务（默认端口 3000）与对话 worker 入口
 │   ├── admin/              # 管理后台 SPA，默认端口 5173
 │   └── web/                # 前台站点 SPA，默认端口 5174
 ├── packages/
@@ -69,7 +70,7 @@ mooncake-ich/
 - Node.js `>= 20.19.0`
 - pnpm `12.14.0`
 - MySQL 8
-- Redis（建议启用，用于缓存和对话消息快照）
+- Redis（对话问答必填：生成任务队列与消息快照都依赖它；其余功能在 Redis 不可用时降级直查 MySQL）
 - 可用的 OpenAI 兼容模型 API（仅智能问答功能需要）
 
 ### 1. 安装依赖
@@ -152,7 +153,7 @@ VALUES ('admin', '<bcrypt-hash>');
 pnpm dev
 ```
 
-该命令会并行启动服务端、管理端和前台站点：
+该命令会并行启动 API 服务、对话 worker、管理端和前台站点：
 
 | 服务     | 地址                             |
 | -------- | -------------------------------- |
@@ -161,30 +162,34 @@ pnpm dev
 | API 服务 | http://localhost:3000/api        |
 | 健康检查 | http://localhost:3000/api/health |
 
+对话 worker 不监听端口，作为独立进程消费 Redis Stream 中的生成任务；未启动时提问仍会受理并返回 `messageId`，但回答要等 worker 上线后才开始生成。
+
 两个前端开发服务器均会将 `/api` 请求代理到 `http://localhost:3000`。
 
 也可以分别启动：
 
 ```bash
 pnpm dev:server
+pnpm dev:worker
 pnpm dev:admin
 pnpm dev:web
 ```
 
 ## 常用命令
 
-| 命令                | 说明                                 |
-| ------------------- | ------------------------------------ |
-| `pnpm dev`          | 并行启动全部开发服务                 |
-| `pnpm dev:server`   | 仅启动 API 服务                      |
-| `pnpm dev:admin`    | 仅启动管理后台                       |
-| `pnpm dev:web`      | 仅启动前台站点                       |
-| `pnpm build`        | 构建服务端、管理端和前台站点         |
-| `pnpm typecheck`    | 执行所有工作区的 TypeScript 类型检查 |
-| `pnpm test`         | 运行全部测试                         |
-| `pnpm test:watch`   | 以监听模式运行测试                   |
-| `pnpm format`       | 使用 Prettier 格式化项目             |
-| `pnpm format:check` | 检查代码格式                         |
+| 命令                | 说明                                    |
+| ------------------- | --------------------------------------- |
+| `pnpm dev`          | 并行启动 API、对话 worker、管理端与前台 |
+| `pnpm dev:server`   | 仅启动 API 服务                         |
+| `pnpm dev:worker`   | 仅启动对话 worker                       |
+| `pnpm dev:admin`    | 仅启动管理后台                          |
+| `pnpm dev:web`      | 仅启动前台站点                          |
+| `pnpm build`        | 构建服务端、管理端和前台站点            |
+| `pnpm typecheck`    | 执行所有工作区的 TypeScript 类型检查    |
+| `pnpm test`         | 运行全部测试                            |
+| `pnpm test:watch`   | 以监听模式运行测试                      |
+| `pnpm format`       | 使用 Prettier 格式化项目                |
+| `pnpm format:check` | 检查代码格式                            |
 
 运行单个工作区的测试：
 
@@ -202,10 +207,11 @@ pnpm -F @mooncake/web test
 pnpm build
 ```
 
-启动构建后的 API 服务：
+启动构建后的 API 服务与对话 worker（两者需分别运行）：
 
 ```bash
 pnpm -F @mooncake/server start
+pnpm -F @mooncake/server start:worker
 ```
 
 前端构建产物分别位于 `apps/admin/dist/` 和 `apps/web/dist/`，可交由 Nginx 等静态服务器托管。部署时需将前端的 `/api` 请求反向代理到 API 服务，并正确配置服务端的 `CORS_ORIGINS`。

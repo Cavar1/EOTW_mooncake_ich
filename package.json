@@ -16,8 +16,9 @@
     "node": ">=20.19.0"
   },
   "scripts": {
-    "dev": "concurrently -n server,admin,web -c blue,green,magenta \"pnpm -F @mooncake/server dev\" \"pnpm -F @mooncake/admin dev\" \"pnpm -F @mooncake/web dev\"",
+    "dev": "concurrently -n server,worker,admin,web -c blue,yellow,green,magenta \"pnpm -F @mooncake/server dev\" \"pnpm -F @mooncake/server worker\" \"pnpm -F @mooncake/admin dev\" \"pnpm -F @mooncake/web dev\"",
     "dev:server": "pnpm -F @mooncake/server dev",
+    "dev:worker": "pnpm -F @mooncake/server worker",
     "dev:admin": "pnpm -F @mooncake/admin dev",
     "dev:web": "pnpm -F @mooncake/web dev",
     "build": "pnpm -F @mooncake/server build && pnpm -F @mooncake/admin build && pnpm -F @mooncake/web build",

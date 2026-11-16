@@ -6,6 +6,7 @@ import type { ChatMessageEntity, ChatMessageStatus } from '../store/chatMessage.
 import * as chatSessionStore from '../store/chatSession.js'
 import type { ChatSessionEntity, ChatSessionPage } from '../store/chatSession.js'
 import { withTransaction } from '../store/db.js'
+import { addRunTask } from '../store/queue.js'
 import { acquireLock, cacheDel, cacheKeys, rawSet } from '../store/redis.js'
 import { isOnTopic } from './chatAudit.js'
 import * as chatPromptService from './chatPrompt.js'
@@ -67,6 +68,15 @@ export interface ChatSnapshot {
   status: ChatMessageStatus
   /** 工具往返轮次：订阅端据此识别内容重置，避免按长度比较漏判 */
   round: number
+}
+
+/** 单次生成事务的结论：异常已在事务内落库，这里只反馈能否重试 */
+export type RunOutcome = { ok: true } | { ok: false; reason: 'timeout' | 'error'; error?: unknown }
+
+/** 生成事务的可选钩子 */
+export interface RunConversationOptions {
+  /** 周期性进度回调（跟随 flush 节流），供 worker 续期执行租约 */
+  onProgress?: () => void
 }
 
 /** 裁剪为前台形状 */
@@ -213,7 +223,8 @@ export async function runConversation(
   userId: number,
   sessionId: number,
   messageId: number,
-): Promise<void> {
+  options: RunConversationOptions = {},
+): Promise<RunOutcome> {
   const snapshot: ChatSnapshot = {
     content: '',
     reasoning: '',
@@ -240,6 +251,8 @@ export async function runConversation(
     }
     lastFlush = now
     await writeSnapshot(messageId, snapshot)
+    // 跟随 flush 节流触发，供 worker 续期租约（回调内部自行限频）
+    options.onProgress?.()
   }
 
   try {
@@ -345,6 +358,7 @@ export async function runConversation(
     } catch (checkinErr) {
       console.error('[chat] 打卡对话计数失败：', checkinErr)
     }
+    return { ok: true }
   } catch (err) {
     console.error(timedOut ? '[chat] 对话超时终止：' : '[chat] 对话事务失败：', err)
     try {
@@ -363,6 +377,7 @@ export async function runConversation(
     } catch (innerErr) {
       console.error('[chat] 中断状态落库失败：', innerErr)
     }
+    return { ok: false, reason: timedOut ? 'timeout' : 'error', error: err }
   } finally {
     clearTimeout(watchdog)
     // 事务结束以数据库为准，清掉进行中快照
@@ -371,8 +386,8 @@ export async function runConversation(
 }
 
 /**
- * 受理提问：校验会话与封禁 → 用户级锁防并发 → 影子审核 → 事务落库消息 → 拉起后台事务 → 立即返回 messageId。
- * 审核不通过仅拒绝本条消息（不落库），会话保留。
+ * 受理提问：校验会话与封禁 → 用户级锁防并发 → 影子审核 → 事务落库消息 → 投递任务到队列 → 立即返回 messageId。
+ * 审核不通过仅拒绝本条消息（不落库），会话保留；入队失败则回滚占位消息并报 503。
  */
 export async function ask(userId: number, sessionId: number, question: string): Promise<AskResult> {
   const text = question.trim()
@@ -446,8 +461,30 @@ export async function ask(userId: number, sessionId: number, question: string): 
   }
   await chatSessionStore.touch(sessionId)
 
-  // 事务与请求解耦：不 await，后台独立执行
-  void runConversation(userId, sessionId, messageId)
+  // 事务与请求解耦：投递到队列，由独立 worker 消费
+  try {
+    await addRunTask({
+      messageId,
+      userId,
+      sessionId,
+      attempts: 0,
+      enqueuedAt: new Date().toISOString(),
+    })
+  } catch (err) {
+    console.error('[chat] 生成任务入队失败：', err)
+    // 入队失败必须收尾，避免占位消息永久 streaming 卡住该用户的并发位
+    try {
+      await chatMessageStore.finish(messageId, {
+        content: '',
+        reasoning: null,
+        toolCalls: null,
+        status: 'aborted',
+      })
+    } catch (finishErr) {
+      console.error('[chat] 入队失败后标记中断失败：', finishErr)
+    }
+    throw new BusinessError(503, '对话服务暂时不可用，请稍后重试')
+  }
 
   return { messageId, sessionId }
 }

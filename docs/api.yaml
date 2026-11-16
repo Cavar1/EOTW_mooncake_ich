@@ -412,7 +412,8 @@ paths:
       description: |
         流程：会话归属校验 → 单用户并发校验（已存在进行中的回答返回 409）→ 影子 AI 审核
         （仅明确回答「是」才放行，否则本条消息作废且不落库）→ 落库用户消息与进行中占位消息
-        → 拉起后台对话事务并立即返回 `messageId`。客户端随后调用 `/chat/messages/{id}/stream` 接收流式内容。
+        → 把生成任务投递到 Redis Stream 并立即返回 `messageId`，由独立 worker 进程消费。
+        客户端随后调用 `/chat/messages/{id}/stream` 接收流式内容。
       parameters:
         - $ref: '#/components/parameters/IdParam'
       requestBody:
@@ -457,6 +458,12 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           description: 当前有正在进行中的回答
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponse'
+        '503':
+          description: 生成任务入队失败（队列不可用），占位消息已回滚为中断，可稍后重试
           content:
             application/json:
               schema:

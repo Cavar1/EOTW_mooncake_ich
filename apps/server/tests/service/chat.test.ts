@@ -25,6 +25,9 @@ vi.mock('../../src/store/db.js', () => ({
     fn({ queryRows: vi.fn(), queryRow: vi.fn(), execute: vi.fn() }),
   ),
 }))
+vi.mock('../../src/store/queue.js', () => ({
+  addRunTask: vi.fn(),
+}))
 vi.mock('../../src/store/redis.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/store/redis.js')>()),
   rawSet: vi.fn(),
@@ -54,6 +57,7 @@ import * as chatToolsService from '../../src/service/chatTools.js'
 import * as chatAuditService from '../../src/service/chatAudit.js'
 import * as checkinService from '../../src/service/checkin.js'
 import * as llm from '../../src/service/llm.js'
+import * as queueStore from '../../src/store/queue.js'
 import * as redis from '../../src/store/redis.js'
 import * as chatMessageStore from '../../src/store/chatMessage.js'
 import * as chatSessionStore from '../../src/store/chatSession.js'
@@ -104,6 +108,7 @@ describe('service/chat 提问受理', () => {
     vi.mocked(chatAuditService.isOnTopic).mockResolvedValue(true)
     vi.mocked(chatPromptService.getEnabledPrompt).mockResolvedValue(null)
     vi.mocked(redis.acquireLock).mockResolvedValue(true)
+    vi.mocked(queueStore.addRunTask).mockResolvedValue('1700000000000-0')
     vi.mocked(llm.streamRound).mockImplementation((async (
       params: Parameters<typeof llm.streamRound>[0],
     ) => {
@@ -149,7 +154,7 @@ describe('service/chat 提问受理', () => {
     })
   })
 
-  it('审核通过后落库用户消息与进行中占位消息并返回 messageId', async () => {
+  it('审核通过后落库用户消息与占位消息、投递任务并返回 messageId', async () => {
     vi.mocked(chatMessageStore.create).mockResolvedValueOnce(1).mockResolvedValueOnce(20)
 
     const result = await ask(7, 1, '广式月饼有哪些？')
@@ -166,7 +171,27 @@ describe('service/chat 提问受理', () => {
       expect.objectContaining({ role: 'assistant', status: 'streaming' }),
       expect.anything(),
     )
-    await flushAsync()
+    expect(queueStore.addRunTask).toHaveBeenCalledWith({
+      messageId: 20,
+      userId: 7,
+      sessionId: 1,
+      attempts: 0,
+      enqueuedAt: expect.any(String),
+    })
+  })
+
+  it('入队失败时把占位消息标记为中断并返回 503', async () => {
+    vi.mocked(chatMessageStore.create).mockResolvedValueOnce(1).mockResolvedValueOnce(20)
+    vi.mocked(queueStore.addRunTask).mockRejectedValue(new Error('redis down'))
+
+    await expect(ask(7, 1, '广式月饼有哪些？')).rejects.toMatchObject({
+      code: 503,
+      message: '对话服务暂时不可用，请稍后重试',
+    })
+    expect(chatMessageStore.finish).toHaveBeenCalledWith(
+      20,
+      expect.objectContaining({ status: 'aborted' }),
+    )
   })
 
   it('会话已封禁时返回 403 且不审核', async () => {
@@ -445,7 +470,7 @@ describe('service/chat 后台事务', () => {
 
       const promise = runConversation(7, 1, 20)
       await vi.advanceTimersByTimeAsync(30 * 60_000)
-      await promise
+      await expect(promise).resolves.toMatchObject({ ok: false, reason: 'timeout' })
 
       expect(chatMessageStore.finish).toHaveBeenCalledWith(
         20,
@@ -503,7 +528,7 @@ describe('service/chat 后台事务', () => {
     vi.mocked(llm.streamRound).mockResolvedValue({ content: '答案', reasoning: '', toolCalls: [] })
     vi.mocked(checkinService.recordChatDone).mockRejectedValue(new Error('写入失败'))
 
-    await expect(runConversation(7, 1, 20)).resolves.toBeUndefined()
+    await expect(runConversation(7, 1, 20)).resolves.toEqual({ ok: true })
 
     expect(chatMessageStore.finish).toHaveBeenCalledWith(
       20,

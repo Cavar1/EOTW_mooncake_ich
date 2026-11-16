@@ -45,6 +45,11 @@ interface StreamingRow extends RowDataPacket {
   id: number
 }
 
+/** 内部：COUNT 行 */
+interface CountRow extends RowDataPacket {
+  total: number
+}
+
 /** 基础查询 */
 const MESSAGE_SELECT = `SELECT id, session_id AS sessionId, seq, role, content,
   reasoning, tool_calls AS toolCalls, tool_call_id AS toolCallId, status,
@@ -130,12 +135,23 @@ export async function finish(
   await execute(`UPDATE cake_chat_message SET ${sets.join(', ')} WHERE id = ?`, params as never)
 }
 
-/** 启动时把遗留的 streaming 消息统一标记为 aborted，返回受影响行数 */
-export async function abortAllStreaming(): Promise<number> {
-  const result = await execute(
-    "UPDATE cake_chat_message SET status = 'aborted' WHERE status = 'streaming'",
+/** 把消息状态改回 streaming：任务重投前重置，保持「在队列中 ⇔ streaming」的状态机 */
+export async function markStreaming(id: number): Promise<void> {
+  await execute("UPDATE cake_chat_message SET status = 'streaming' WHERE id = ?", [id])
+}
+
+/** 统计占位消息之后已落库的 assistant/tool 行数：用于判断上次执行是否留下副作用 */
+export async function countIntermediateAfter(
+  sessionId: number,
+  seq: number,
+  excludeId: number,
+): Promise<number> {
+  const row = await queryRow<CountRow>(
+    `SELECT COUNT(*) AS total FROM cake_chat_message
+      WHERE session_id = ? AND seq > ? AND id <> ? AND role IN ('assistant', 'tool')`,
+    [sessionId, seq, excludeId],
   )
-  return result.affectedRows
+  return row?.total ?? 0
 }
 
 /** 查某用户是否存在进行中的消息（单事务判定用） */
